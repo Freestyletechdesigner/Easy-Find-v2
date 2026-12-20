@@ -205,7 +205,7 @@ deactivate
 
 ```bash
 # Copy the service file
-cp /var/www/easyfind/Fred/fred.service /etc/systemd/system/fred.service
+cp /var/www/easy-find-v2/easyfind-v2/Fred/fred.service /etc/systemd/system/fred.service
 
 # Reload and enable
 systemctl daemon-reload
@@ -237,7 +237,8 @@ systemctl start ollama
 ## 11. Start the Node.js app with PM2
 
 ```bash
-cd /var/www/easyfind
+cd /var/www/easy-find-v2/easyfind-v2
+cd /var/www/easy-find-v2/easyfind-v2/Fred
 
 # Update the cwd path in ecosystem.config.js if needed
 # It should already say: cwd: '/var/www/easyfind'
@@ -251,9 +252,13 @@ Check it's running:
 
 ```bash
 pm2 status
-pm2 logs easyfind --lines 50
+pm2 logs easyfind-v2 --lines 20 --nostream
 ```
+Restart:
 
+```bash
+pm2 restart easyfind-v2
+```
 ---
 
 ## 12. Configure Nginx as a reverse proxy
