@@ -153,11 +153,15 @@ class PropertyPayload(BaseModel):
     category:    str        = ""
     price:       float      = 0
     price_raw:   str        = ""
+    last_price:     Optional[float] = None   # agent's private floor price
+    original_price: Optional[float] = None  # first listed price (snapshot)
     location:    str        = ""
     beds:        Optional[float] = None
     baths:       Optional[float] = None
     description: str        = ""
     features:    list       = []
+    inspection_time:  str   = ""   # when buyers/tenants can view the property
+    negotiation_note: str   = ""   # agent's private tone hint for Fred
     agentName:   str        = ""
     agentNumber: str        = ""
     platform:    str        = "Easyfind"
@@ -560,6 +564,7 @@ def _property_card(meta: dict, idx: int) -> str:
     title    = meta.get("title", "Property")
     location = meta.get("location", "Enugu")
     price    = meta.get("price", -1)
+    orig_price = meta.get("original_price", -1)
     try:
         beds = float(meta.get("beds", -1) or -1)
     except (TypeError, ValueError):
@@ -571,8 +576,20 @@ def _property_card(meta: dict, idx: int) -> str:
     agent    = meta.get("agentName", "")
     number   = meta.get("agentNumber", "")
     url      = meta.get("postUrl", "")
+    insp     = meta.get("inspection_time", "")
 
     price_str = f"₦{int(price):,}" if price and price > 0 else "price on request"
+
+    # Note a price reduction naturally if original price is higher than current price
+    price_note = ""
+    try:
+        if orig_price and orig_price > 0 and price and price > 0 and orig_price > price:
+            reduction_pct = round((orig_price - price) / orig_price * 100)
+            if reduction_pct >= 2:
+                price_note = f" (reduced from ₦{int(orig_price):,})"
+    except (TypeError, ValueError):
+        pass
+
     specs = ", ".join(filter(None, [
         f"{int(beds)} bedroom{'s' if beds > 1 else ''}"    if beds  and beds  > 0 else "",
         f"{int(baths)} bathroom{'s' if baths > 1 else ''}" if baths and baths > 0 else "",
@@ -580,7 +597,9 @@ def _property_card(meta: dict, idx: int) -> str:
 
     card = f"Option {idx}: {title} in {location}"
     if specs: card += f" — {specs}"
-    card += f". Price: {price_str}."
+    card += f". Price: {price_str}{price_note}."
+    if insp:
+        card += f" Available for inspection: {insp}."
     if agent:
         card += f" Agent: {agent}"
         if number and number not in ("N/A", ""):
@@ -598,7 +617,7 @@ def _property_card(meta: dict, idx: int) -> str:
 
 
 def _property_to_text(p: dict) -> str:
-    return "\n".join([
+    lines = [
         f"Title: {p.get('title','')}",
         f"Category: {p.get('category','')}",
         f"Type: {p.get('type','')}",
@@ -610,7 +629,10 @@ def _property_to_text(p: dict) -> str:
         f"Features: {', '.join(p.get('features', []))}",
         f"Agent: {p.get('agentName','')}",
         f"Platform: {p.get('platform','')}",
-    ])
+    ]
+    if p.get('inspection_time'):
+        lines.append(f"Inspection Time: {p['inspection_time']}")
+    return "\n".join(lines)
 
 
 async def search_properties(query: str, n: int = 5) -> tuple:
@@ -685,7 +707,32 @@ async def search_properties(query: str, n: int = 5) -> tuple:
         return "", []
 
     cards = [_property_card(m, i + 1) for i, m in enumerate(top)]
-    return "\n\n".join(cards), top
+
+    # Append negotiation/inspection metadata as a hidden block so the LLM
+    # can reference it without the user seeing raw field names.
+    meta_lines = []
+    for i, m in enumerate(top):
+        insp  = m.get("inspection_time", "")
+        negg  = m.get("negotiation_note", "")
+        orig  = m.get("original_price", -1)
+        price = m.get("price", -1)
+        notes = []
+        if insp:
+            notes.append(f"inspection_time: {insp}")
+        if negg:
+            notes.append(f"negotiation_note: {negg}")
+        try:
+            if orig and orig > 0 and price and price > 0 and orig > price:
+                notes.append(f"original_price: ₦{int(orig):,}")
+        except (TypeError, ValueError):
+            pass
+        if notes:
+            meta_lines.append(f"[Option {i+1} metadata: {'; '.join(notes)}]")
+
+    result_str = "\n\n".join(cards)
+    if meta_lines:
+        result_str += "\n\n" + "\n".join(meta_lines)
+    return result_str, top
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1925,7 +1972,13 @@ FRED_SYSTEM = (
     "RULES — never break these:\n"
     "- NEVER invent or guess property listings, prices, addresses, agent names, or phone numbers.\n"
     "- Only present properties or agents that appear in the VERIFIED CONTEXT.\n"
-    "- Always remind users never to pay any fee before meeting the agent face to face."
+    "- Always remind users never to pay any fee before meeting the agent face to face.\n"
+    "- PRICE NEGOTIATION RULES:\n"
+    "  * When a listing contains 'inspection_time', mention it naturally when users ask when they can view the property.\n"
+    "  * When a listing has an 'original_price' that is higher than the current price, you MAY mention naturally that the price has been reduced (e.g. 'the price was recently reduced from ₦X to ₦Y').\n"
+    "  * When a user asks 'is the price negotiable?' or 'can they reduce?', use 'negotiation_note' from the listing to guide your tone: if the note says 'firm', say the price is firm; if it says 'flexible' or 'can reduce', say the agent is open to discussion; if no note is set, say they should speak directly with the agent.\n"
+    "  * NEVER state a specific counter-offer price. NEVER promise a discount. NEVER mention the last_price value directly.\n"
+    "  * For any serious price negotiation, always handover to the human agent via their WhatsApp link."
 )
 
 # Language instruction appended per-request based on detected user language.
@@ -1989,18 +2042,23 @@ async def index_property(payload: PropertyPayload):
             documents  = [text],
             embeddings = emb,
             metadatas  = [{
-                "id":          p["id"],
-                "title":       p["title"],
-                "category":    p["category"],
-                "type":        p["type"],
-                "location":    p["location"],
-                "price":       p["price"] if p["price"] else -1,
-                "beds":        p["beds"]  if p["beds"]  is not None else -1,
-                "baths":       p["baths"] if p["baths"] is not None else -1,
-                "agentName":   p["agentName"],
-                "agentNumber": p["agentNumber"],
-                "platform":    p["platform"],
-                "postUrl":     p["postUrl"],
+                "id":               p["id"],
+                "title":            p["title"],
+                "category":         p["category"],
+                "type":             p["type"],
+                "location":         p["location"],
+                "price":            p["price"] if p["price"] else -1,
+                "price_raw":        p.get("price_raw", ""),
+                "last_price":       p["last_price"]     if p.get("last_price")     is not None else -1,
+                "original_price":   p["original_price"] if p.get("original_price") is not None else -1,
+                "beds":             p["beds"]  if p["beds"]  is not None else -1,
+                "baths":            p["baths"] if p["baths"] is not None else -1,
+                "inspection_time":  p.get("inspection_time",  ""),
+                "negotiation_note": p.get("negotiation_note", ""),
+                "agentName":        p["agentName"],
+                "agentNumber":      p["agentNumber"],
+                "platform":         p["platform"],
+                "postUrl":          p["postUrl"],
             }],
         )
         print(f"[Fred] ✓ Indexed: {p['id']} — {p['title']} ({listings_col.count()} total)")

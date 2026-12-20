@@ -31,6 +31,17 @@ const postSchema = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    // ── V2 Price fields — used by Fred for price reduction awareness ──────
+    // lastPrice: the floor the agent is privately willing to accept
+    lastPrice: {
+        type: Number,
+        default: null
+    },
+    // originalPrice: the first listed price — lets Fred note reductions naturally
+    originalPrice: {
+        type: Number,
+        default: null
+    },
     location: {
         type: String,
         trim: true,
@@ -55,6 +66,20 @@ const postSchema = new mongoose.Schema({
     features: {
         type: [String],
         default: []
+    },
+    // ── V2 Inspection & negotiation ───────────────────────────────────────
+    // When agents are available to show the property (free text, e.g. "Mon–Fri 9am–5pm")
+    inspectionTime: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    // Agent's private negotiation note for Fred — sets the tone Fred uses
+    // e.g. "Price is firm", "Can go down 5%", "Call agent for best offer"
+    negotiationNote: {
+        type: String,
+        trim: true,
+        default: null
     },
     imageNames: {
         type: [String],

@@ -83,11 +83,15 @@ async function fredIndexProperty(post, agentUser) {
             category:    post.category    || '',
             price:       Number(post.price) || 0,
             price_raw:   post.price ? `₦${Number(post.price).toLocaleString('en-NG')}` : '',
+            last_price:  post.lastPrice   ? Number(post.lastPrice)   : null,
+            original_price: post.originalPrice ? Number(post.originalPrice) : null,
             location:    post.location    || '',
             beds:        post.beds  != null ? Number(post.beds)  : null,
             baths:       post.baths != null ? Number(post.baths) : null,
             description: post.description || '',
             features:    Array.isArray(post.features) ? post.features : [],
+            inspection_time:   post.inspectionTime   || '',
+            negotiation_note:  post.negotiationNote  || '',
             agentName:   agentUser?.name   || post.agentName   || '',
             agentNumber: agentUser?.number || post.agentNumber || '',
             platform:    post.platform    || 'Easyfind',
@@ -337,7 +341,10 @@ async function processAndSaveImages(files, agentId, agentName = '') {
         check('description').trim().escape().isLength({ max: 5000 }),
         check('features').trim().escape().isLength({ max: 1000 }),
         check('latitude').notEmpty().withMessage('Map coordinates are required. Please pin your property on the map.'),
-        check('longitude').notEmpty().withMessage('Map coordinates are required. Please pin your property on the map.')
+        check('longitude').notEmpty().withMessage('Map coordinates are required. Please pin your property on the map.'),
+        check('lastPrice').optional({ checkFalsy: true }).customSanitizer(v => String(v).replace(/[^0-9.]/g, '')).isFloat({ min: 0 }),
+        check('inspectionTime').optional({ checkFalsy: true }).trim().isLength({ max: 200 }),
+        check('negotiationNote').optional({ checkFalsy: true }).trim().isLength({ max: 300 }),
     ], async (req, res) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
@@ -351,6 +358,9 @@ async function processAndSaveImages(files, agentId, agentName = '') {
         const { title, type, category, location, beds, baths, area, description, features } = req.body;
         // Strip any formatting characters (commas, ₦, spaces) from price before saving
         const price = String(req.body.price || '').replace(/[^0-9.]/g, '');
+        const lastPrice = String(req.body.lastPrice || '').replace(/[^0-9.]/g, '') || null;
+        const inspectionTime  = req.body.inspectionTime  ? String(req.body.inspectionTime).trim().slice(0, 200)   : null;
+        const negotiationNote = req.body.negotiationNote ? String(req.body.negotiationNote).trim().slice(0, 300) : null;
         const isLand = type === 'land';
         const agentId   = req.session.agent.id;
         const agentName = req.session.agent.name || '';
@@ -411,12 +421,16 @@ async function processAndSaveImages(files, agentId, agentName = '') {
                 type,
                 category,
                 price,
+                lastPrice:    lastPrice ? Number(lastPrice) : null,
+                originalPrice: Number(price) || null,   // snapshot of first listed price
                 location,
                 beds:  isLand ? null : (beds  || null),
                 baths: isLand ? null : (baths || null),
                 area,
                 description,
                 features,
+                inspectionTime,
+                negotiationNote,
                 imageNames: imageNames,
                 videoName:  videoName,
                 date: Date.now(), 
@@ -744,7 +758,10 @@ async function processAndSaveImages(files, agentId, agentName = '') {
         check('baths').optional({ checkFalsy: true }).isNumeric().withMessage('Baths must be a number'),
         check('area').optional({ checkFalsy: true }).trim().escape(),
         check('description').trim().escape().isLength({ max: 5000 }),
-        check('features').trim().escape().isLength({ max: 1000 })
+        check('features').trim().escape().isLength({ max: 1000 }),
+        check('lastPrice').optional({ checkFalsy: true }).customSanitizer(v => String(v).replace(/[^0-9.]/g, '')).isFloat({ min: 0 }),
+        check('inspectionTime').optional({ checkFalsy: true }).trim().isLength({ max: 200 }),
+        check('negotiationNote').optional({ checkFalsy: true }).trim().isLength({ max: 300 }),
     ], async (req, res) => {
         
         const error = validationResult(req);
@@ -760,8 +777,10 @@ async function processAndSaveImages(files, agentId, agentName = '') {
         const { title, type, category, location, beds, baths, area, description, features, latitude, longitude } = req.body;
         // Strip any formatting characters (commas, ₦, spaces) from price before saving
         const price = String(req.body.price || '').replace(/[^0-9.]/g, '');
+        const lastPrice = String(req.body.lastPrice || '').replace(/[^0-9.]/g, '') || null;
+        const inspectionTime  = req.body.inspectionTime  ? String(req.body.inspectionTime).trim().slice(0, 200)  : null;
+        const negotiationNote = req.body.negotiationNote ? String(req.body.negotiationNote).trim().slice(0, 300) : null;
         const isLand = type === 'land';
-        
         const agentId = req.session.agent.id;
         if (!agentId) {
             return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
@@ -834,6 +853,9 @@ async function processAndSaveImages(files, agentId, agentName = '') {
             agentPost.area = area || null;
             agentPost.description = description;
             agentPost.features = features;
+            agentPost.lastPrice       = lastPrice ? Number(lastPrice) : (agentPost.lastPrice ?? null);
+            agentPost.inspectionTime  = inspectionTime  !== null ? inspectionTime  : (agentPost.inspectionTime  ?? null);
+            agentPost.negotiationNote = negotiationNote !== null ? negotiationNote : (agentPost.negotiationNote ?? null);
 
             // Update Map Coordinates safely!
             agentPost.latitude = latitude ? parseFloat(latitude) : null;
