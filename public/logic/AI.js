@@ -252,6 +252,7 @@ async function checkSession() {
                 email:          agentData.email,
                 profilePicture: agentData.profilePicture || null,
                 isAgent:        true,
+                sessionType:    agentData.sessionType || 'agent',  // 'agent' or 'user'
             };
             renderUserProfile();
             return;
@@ -570,11 +571,11 @@ function _showLoginError(msg) {
 }
 
 async function logout() {
-    if (currentUser?.isAgent) {
-        await fetch('/api/agent/logout', { method: 'POST' });
-    } else {
-        await fetch('/api/logout', { method: 'POST' });
-    }
+    // Use sessionType to pick the right logout endpoint:
+    // - 'agent'  → logged in via /login-agent → destroy agent session
+    // - 'user'   → logged in via Google/email but email matches agent account → destroy user session
+    const endpoint = (currentUser?.sessionType === 'agent') ? '/api/agent/logout' : '/api/logout';
+    await fetch(endpoint, { method: 'POST' });
     currentUser = null;
     showLoginPrompt();
 }

@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post Property — Admin</title>
+    <script>
+        if (localStorage.getItem('daynight-theme') === 'carbon') {
+            document.documentElement.classList.add('carbon');
+        }
+    </script>
+    <link rel="stylesheet" href="templatemo-daynight-style.css">
+    <link rel="icon" type="image/x-icon" href="/logo/logo.JPEG">
+    <style>
+        /* ── Form card ──────────────────────────────────────────── */
+        .form-card {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 28px;
+            margin-top: 1.5rem;
+        }
+        .form-section-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-secondary);
+            margin-bottom: 14px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .field-group.full-width {
+            grid-column: 1 / -1;
+        }
+        .field-group label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .field-group input,
+        .field-group select,
+        .field-group textarea {
+            padding: 10px 13px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+            font-family: inherit;
+        }
+        .field-group input:focus,
+        .field-group select:focus,
+        .field-group textarea:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-light, rgba(99,102,241,0.12));
+        }
+        .field-group textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        .char-counter {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-align: right;
+            margin-top: 2px;
+        }
+
+        /* ── Agent selector ─────────────────────────────────────── */
+        .agent-search-wrap {
+            position: relative;
+        }
+        .agent-dropdown {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.14);
+            z-index: 50;
+            max-height: 240px;
+            overflow-y: auto;
+            display: none;
+        }
+        .agent-dropdown.open { display: block; }
+        .agent-result-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            cursor: pointer;
+            transition: background 0.12s;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .agent-result-item:last-child { border-bottom: none; }
+        .agent-result-item:hover { background: var(--bg-surface); }
+        .agent-result-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: var(--accent, #6366f1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.8rem;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .agent-result-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 50%;
+        }
+        .agent-result-name { font-size: 0.875rem; font-weight: 600; color: var(--text-primary); }
+        .agent-result-email { font-size: 0.775rem; color: var(--text-secondary); }
+        .agent-result-no-results {
+            padding: 14px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+        }
+
+        /* ── Selected agent chip ────────────────────────────────── */
+        .agent-chip {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            background: var(--bg-surface);
+            border: 1px solid var(--accent, #6366f1);
+            border-radius: 10px;
+            margin-top: 8px;
+        }
+        .agent-chip.visible { display: flex; }
+        .agent-chip-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--accent, #6366f1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .agent-chip-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+        .agent-chip-info { flex: 1; min-width: 0; }
+        .agent-chip-name { font-size: 0.875rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .agent-chip-email { font-size: 0.775rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .agent-chip-clear {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(239,68,68,0.1);
+            color: #dc2626;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            font-weight: 700;
+            transition: background 0.15s;
+            flex-shrink: 0;
+        }
+        .agent-chip-clear:hover { background: #dc2626; color: #fff; }
+
+        /* ── Upload zone ────────────────────────────────────────── */
+        .upload-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: 12px;
+            padding: 36px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            position: relative;
+        }
+        .upload-zone:hover,
+        .upload-zone.drag-over {
+            border-color: var(--accent, #6366f1);
+            background: var(--accent-light, rgba(99,102,241,0.04));
+        }
+        .upload-zone input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+        .upload-zone-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 12px;
+            color: var(--text-secondary);
+        }
+        .upload-zone-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+        .upload-zone-sub {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        /* ── Media previews ─────────────────────────────────────── */
+        .media-previews {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 14px;
+        }
+        .preview-thumb {
+            position: relative;
+            width: 80px;
+            height: 80px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            flex-shrink: 0;
+        }
+        .preview-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .preview-remove {
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 20px;
+            height: 20px;
+            background: rgba(0,0,0,0.65);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            font-size: 0.75rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            transition: background 0.15s;
+        }
+        .preview-remove:hover { background: #dc2626; }
+        .preview-video-wrap {
+            width: 100%;
+            margin-top: 14px;
+            position: relative;
+        }
+        .preview-video-wrap video {
+            width: 100%;
+            max-height: 200px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            display: block;
+            object-fit: contain;
+            background: #000;
+        }
+        .preview-video-remove {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            padding: 4px 10px;
+            background: rgba(0,0,0,0.65);
+            color: #fff;
+            border: none;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.15s;
+        }
+        .preview-video-remove:hover { background: #dc2626; }
+
+        /* ── Feature tag pills ──────────────────────────────────── */
+        .feature-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 4px;
+        }
+        .feature-tag {
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+            user-select: none;
+        }
+        .feature-tag:hover {
+            border-color: var(--accent, #6366f1);
+            color: var(--accent, #6366f1);
+        }
+        .feature-tag.selected {
+            background: var(--accent, #6366f1);
+            border-color: var(--accent, #6366f1);
+            color: #fff;
+        }
+
+        /* ── Submit & result ────────────────────────────────────── */
+        .submit-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-top: 24px;
+            flex-wrap: wrap;
+        }
+        .btn-submit {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 28px;
+            background: var(--accent, #6366f1);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s, opacity 0.15s;
+        }
+        .btn-submit:hover:not(:disabled) { background: var(--accent-hover, #4f46e5); }
+        .btn-submit:disabled { opacity: 0.65; cursor: not-allowed; }
+        .btn-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255,255,255,0.4);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .result-banner {
+            display: none;
+            padding: 12px 18px;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            flex: 1;
+            min-width: 200px;
+        }
+        .result-banner.success {
+            display: block;
+            background: #ecfdf5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+        }
+        .result-banner.error {
+            display: block;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+
+        /* ── Spacing helpers ────────────────────────────────────── */
+        .mb-20 { margin-bottom: 20px; }
+        .mt-20 { margin-top: 20px; }
+
+        /* ── greeting / page-header (match other admin pages) ───── */
+        .greeting { font-size: 1.75rem; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+        .greeting-sub { color: var(--text-secondary); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <div class="mobile-menu-overlay"></div>
+
+    <div class="mobile-menu">
+        <div class="mobile-menu-header">
+            <a href="/admin/dashboard" class="logo">
+                <div class="logo-icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                </div>
+                Admin
+            </a>
+            <button class="mobile-menu-close" onclick="closeMobileMenu()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        <nav class="mobile-menu-nav">
+            <a href="/admin/dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</a>
+            <a href="/admin/projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Projects</a>
+            <a href="/admin/inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Inbox</a>
+            <a href="/admin/analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Analytics</a>
+            <a href="/admin/agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Agents</a>
+            <a href="/admin/post-property" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/><polyline points="12 7 12 3"/><polyline points="10 5 12 3 14 5"/></svg>Post Property</a>
+            <a href="/admin/feedback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>FeedBack</a>
+            <a href="/admin/reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Reports</a>
+            <a href="/admin/transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Transactions</a>
+        </nav>
+        <div class="mobile-menu-footer">
+            <a href="/admin/login" class="mobile-logout-btn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                Logout
+            </a>
+            <div class="theme-toggle">
+                <button class="theme-btn theme-btn-snow active" onclick="setTheme('snow')" title="Snow Edition">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                </button>
+                <button class="theme-btn theme-btn-carbon" onclick="setTheme('carbon')" title="Carbon Edition">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <nav class="top-nav">
+            <div class="nav-container">
+                <div class="nav-left">
+                    <a href="/admin/dashboard" class="logo">
+                        <div class="logo-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg></div>
+                        Admin
+                    </a>
+                    <div class="nav-menu">
+                        <div class="nav-item"><a href="/admin/dashboard" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</a></div>
+                        <div class="nav-item"><a href="/admin/projects" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Projects</a></div>
+                        <div class="nav-item"><a href="/admin/inbox" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Inbox</a></div>
+                        <div class="nav-item"><a href="/admin/analytics" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Analytics</a></div>
+                        <div class="nav-item"><a href="/admin/agents" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Agents</a></div>
+                        <div class="nav-item"><a href="/admin/post-property" class="nav-link active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/><polyline points="12 7 12 3"/><polyline points="10 5 12 3 14 5"/></svg>Post Property</a></div>
+                        <div class="nav-item"><a href="/admin/feedback" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>FeedBack</a></div>
+                        <div class="nav-item"><a href="/admin/reports" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Reports</a></div>
+                        <div class="nav-item"><a href="/admin/transactions" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Transactions</a></div>
+                    </div>
+                </div>
+                <div class="nav-right">
+                    <div class="theme-toggle">
+                        <button class="theme-btn theme-btn-snow active" onclick="setTheme('snow')" title="Snow Edition">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                        </button>
+                        <button class="theme-btn theme-btn-carbon" onclick="setTheme('carbon')" title="Carbon Edition">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                        </button>
+                    </div>
+                    <button class="user-menu">
+                        <div class="user-avatar">A</div>
+                        <span class="user-name">Admin</span>
+                    </button>
+                    <a href="/admin/login" class="btn-logout" title="Logout">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    </a>
+                    <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <div class="page-header">
+                <h1 class="greeting">Post Property for Agent</h1>
+                <p class="greeting-sub">Upload a property listing on behalf of any registered agent</p>
+            </div>
+
+            <div class="form-card">
+                <form id="post-property-form" enctype="multipart/form-data">
+
+                    <!-- ── 1. Agent selector ── -->
+                    <div class="mb-20">
+                        <div class="form-section-title">Select Agent</div>
+                        <div class="field-group">
+                            <label>Agent (required)</label>
+                            <div class="agent-search-wrap">
+                                <input type="text" id="agent-search-input" placeholder="Search agent by name or email…" autocomplete="off">
+                                <div class="agent-dropdown" id="agent-dropdown"></div>
+                            </div>
+                            <input type="hidden" id="selected-agent-id" name="agentId">
+                            <div class="agent-chip" id="agent-chip">
+                                <div class="agent-chip-avatar" id="chip-avatar"></div>
+                                <div class="agent-chip-info">
+                                    <div class="agent-chip-name" id="chip-name"></div>
+                                    <div class="agent-chip-email" id="chip-email"></div>
+                                </div>
+                                <button type="button" class="agent-chip-clear" id="chip-clear" title="Clear selection">✕</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ── 2. Media upload ── -->
+                    <div class="mb-20">
+                        <div class="form-section-title">Photos & Video</div>
+                        <div class="upload-zone" id="upload-zone">
+                            <input type="file" id="media-input" accept="image/*,video/mp4,video/quicktime,video/webm,video/x-msvideo" multiple>
+                            <div class="upload-zone-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V8m0 0-3 3m3-3 3 3"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+                            </div>
+                            <div class="upload-zone-title">Click to upload photos or a video</div>
+                            <div class="upload-zone-sub">Images: JPG, PNG, GIF, WebP — Video: MP4, MOV, WebM, AVI (max 400MB)</div>
+                        </div>
+                        <div class="media-previews" id="image-previews"></div>
+                        <div id="video-preview-wrap"></div>
+                    </div>
+
+                    <!-- ── 3. Property fields ── -->
+                    <div class="mb-20">
+                        <div class="form-section-title">Property Details</div>
+                        <div class="form-grid">
+                            <div class="field-group full-width">
+                                <label>Title <span style="color:#dc2626">*</span></label>
+                                <input type="text" name="title" id="field-title" placeholder="e.g. Luxury 3 Bedroom Flat in GRA" required>
+                            </div>
+                            <div class="field-group">
+                                <label>Price in ₦ <span style="color:#dc2626">*</span></label>
+                                <input type="text" name="price" id="field-price" placeholder="e.g. 2,500,000" inputmode="numeric" required>
+                            </div>
+                            <div class="field-group">
+                                <label>Category <span style="color:#dc2626">*</span></label>
+                                <select name="category" id="field-category" required>
+                                    <option value="">— Select Category —</option>
+                                    <option value="rent">For Rent</option>
+                                    <option value="sale">For Sale</option>
+                                    <option value="shortlet">Shortlet</option>
+                                </select>
+                            </div>
+                            <div class="field-group">
+                                <label>Type <span style="color:#dc2626">*</span></label>
+                                <select name="type" id="field-type" required>
+                                    <option value="">— Select Type —</option>
+                                    <option value="house">House</option>
+                                    <option value="apartment">Flat / Apartment</option>
+                                    <option value="villa">Duplex / Villa</option>
+                                    <option value="land">Land</option>
+                                    <option value="commercial">Shop / Office / Commercial</option>
+                                    <option value="apartment">Room Self Contain</option>
+                                    <option value="apartment">Studio Apartment</option>
+                                </select>
+                            </div>
+                            <div class="field-group" id="beds-row">
+                                <label>Bedrooms</label>
+                                <input type="number" name="beds" id="field-beds" placeholder="e.g. 3" min="0" max="20">
+                            </div>
+                            <div class="field-group" id="baths-row">
+                                <label>Bathrooms</label>
+                                <input type="number" name="baths" id="field-baths" placeholder="e.g. 2" min="0" max="20">
+                            </div>
+                            <div class="field-group" id="area-row" style="display:none;">
+                                <label>Plot Area</label>
+                                <input type="text" name="area" id="field-area" placeholder="e.g. 600 sqm">
+                            </div>
+                            <div class="field-group full-width">
+                                <label>Location / Landmarks <span style="color:#dc2626">*</span></label>
+                                <textarea name="location" id="field-location" placeholder="e.g. GRA Phase 2, by Shell Junction, Enugu" rows="2" required></textarea>
+                            </div>
+                            <div class="field-group full-width">
+                                <label>Description</label>
+                                <textarea name="description" id="field-description" placeholder="Describe the property…" maxlength="2000" rows="4"></textarea>
+                                <div class="char-counter"><span id="desc-count">0</span> / 2000</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ── 4. Features ── -->
+                    <div class="mb-20">
+                        <div class="form-section-title">Features & Amenities</div>
+                        <div class="feature-tags" id="feature-tags">
+                            <button type="button" class="feature-tag" data-value="Parking Space">Parking Space</button>
+                            <button type="button" class="feature-tag" data-value="Generator">Generator</button>
+                            <button type="button" class="feature-tag" data-value="Water Supply">Water Supply</button>
+                            <button type="button" class="feature-tag" data-value="Security">Security</button>
+                            <button type="button" class="feature-tag" data-value="Swimming Pool">Swimming Pool</button>
+                            <button type="button" class="feature-tag" data-value="Gym">Gym</button>
+                            <button type="button" class="feature-tag" data-value="CCTV">CCTV</button>
+                            <button type="button" class="feature-tag" data-value="Furnished">Furnished</button>
+                            <button type="button" class="feature-tag" data-value="Air Conditioning">Air Conditioning</button>
+                            <button type="button" class="feature-tag" data-value="Tiled Floors">Tiled Floors</button>
+                            <button type="button" class="feature-tag" data-value="POP Ceiling">POP Ceiling</button>
+                            <button type="button" class="feature-tag" data-value="Borehole">Borehole</button>
+                            <button type="button" class="feature-tag" data-value="Solar Power">Solar Power</button>
+                            <button type="button" class="feature-tag" data-value="Fence &amp; Gate">Fence &amp; Gate</button>
+                            <button type="button" class="feature-tag" data-value="Boys Quarters">Boys Quarters</button>
+                            <button type="button" class="feature-tag" data-value="Servants Quarter">Servants Quarter</button>
+                            <button type="button" class="feature-tag" data-value="Cinema Room">Cinema Room</button>
+                            <button type="button" class="feature-tag" data-value="Smart Home">Smart Home</button>
+                            <button type="button" class="feature-tag" data-value="Elevator">Elevator</button>
+                            <button type="button" class="feature-tag" data-value="Garden">Garden</button>
+                        </div>
+                        <!-- Hidden input, populated by JS before submit -->
+                        <input type="hidden" name="features" id="features-hidden">
+                    </div>
+
+                    <!-- ── 5. Submit ── -->
+                    <div class="submit-row">
+                        <button type="submit" class="btn-submit" id="submit-btn">
+                            <span class="btn-spinner" id="btn-spinner"></span>
+                            <span id="btn-text">Post Property</span>
+                        </button>
+                        <div class="result-banner" id="result-banner"></div>
+                    </div>
+
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <script src="templatemo-daynight-script.js"></script>
+    <script>
+    'use strict';
+
+    // ── Agent search ──────────────────────────────────────────────────────
+    const agentInput    = document.getElementById('agent-search-input');
+    const agentDropdown = document.getElementById('agent-dropdown');
+    const agentIdInput  = document.getElementById('selected-agent-id');
+    const agentChip     = document.getElementById('agent-chip');
+    const chipAvatar    = document.getElementById('chip-avatar');
+    const chipName      = document.getElementById('chip-name');
+    const chipEmail     = document.getElementById('chip-email');
+    const chipClear     = document.getElementById('chip-clear');
+
+    let searchTimer = null;
+
+    agentInput.addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        const q = this.value.trim();
+        if (q.length < 1) { closeDropdown(); return; }
+        searchTimer = setTimeout(() => searchAgents(q), 280);
+    });
+
+    agentInput.addEventListener('focus', function () {
+        if (this.value.trim().length >= 1 && !agentIdInput.value) {
+            searchAgents(this.value.trim());
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (!agentInput.closest('.agent-search-wrap').contains(e.target)) {
+            closeDropdown();
+        }
+    });
+
+    async function searchAgents(q) {
+        agentDropdown.innerHTML = '<div class="agent-result-no-results">Searching…</div>';
+        agentDropdown.classList.add('open');
+        try {
+            const res  = await fetch('/api/admin/agents/search?q=' + encodeURIComponent(q), { credentials: 'include' });
+            const data = await res.json();
+            if (!data.agents || data.agents.length === 0) {
+                agentDropdown.innerHTML = '<div class="agent-result-no-results">No agents found</div>';
+                return;
+            }
+            agentDropdown.innerHTML = data.agents.map(a => {
+                const initials = (a.name || '?')[0].toUpperCase();
+                const avatarHtml = a.profilePicture
+                    ? `<div class="agent-result-avatar"><img src="${esc(a.profilePicture)}" alt="${esc(a.name)}"></div>`
+                    : `<div class="agent-result-avatar">${initials}</div>`;
+                return `<div class="agent-result-item" data-id="${esc(a.id)}" data-name="${esc(a.name)}" data-email="${esc(a.email)}" data-pic="${esc(a.profilePicture||'')}">
+                    ${avatarHtml}
+                    <div>
+                        <div class="agent-result-name">${esc(a.name)}</div>
+                        <div class="agent-result-email">${esc(a.email)}</div>
+                    </div>
+                </div>`;
+            }).join('');
+
+            agentDropdown.querySelectorAll('.agent-result-item').forEach(item => {
+                item.addEventListener('click', function () {
+                    selectAgent({
+                        id:  this.dataset.id,
+                        name: this.dataset.name,
+                        email: this.dataset.email,
+                        pic: this.dataset.pic
+                    });
+                });
+            });
+        } catch (err) {
+            agentDropdown.innerHTML = '<div class="agent-result-no-results">Error searching. Try again.</div>';
+        }
+    }
+
+    function selectAgent(agent) {
+        agentIdInput.value  = agent.id;
+        agentInput.value    = '';
+        agentInput.disabled = true;
+        closeDropdown();
+
+        // Build avatar
+        const initials = (agent.name || '?')[0].toUpperCase();
+        if (agent.pic) {
+            chipAvatar.innerHTML = `<img src="${esc(agent.pic)}" alt="${esc(agent.name)}">`;
+        } else {
+            chipAvatar.textContent = initials;
+        }
+        chipName.textContent  = agent.name  || '—';
+        chipEmail.textContent = agent.email || '—';
+        agentChip.classList.add('visible');
+    }
+
+    chipClear.addEventListener('click', function () {
+        agentIdInput.value      = '';
+        agentInput.value        = '';
+        agentInput.disabled     = false;
+        agentChip.classList.remove('visible');
+        chipAvatar.innerHTML    = '';
+        chipName.textContent    = '';
+        chipEmail.textContent   = '';
+        agentInput.focus();
+    });
+
+    function closeDropdown() {
+        agentDropdown.classList.remove('open');
+        agentDropdown.innerHTML = '';
+    }
+
+    function esc(str) {
+        return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── Price formatting ──────────────────────────────────────────────────
+    const priceInput = document.getElementById('field-price');
+    priceInput.addEventListener('input', function () {
+        const raw = this.value.replace(/[^0-9]/g, '');
+        this.value = raw ? Number(raw).toLocaleString('en-NG') : '';
+    });
+
+    // ── Beds / Baths visibility ───────────────────────────────────────────
+    const typeSelect = document.getElementById('field-type');
+    const bedsRow    = document.getElementById('beds-row');
+    const bathsRow   = document.getElementById('baths-row');
+    const areaRow    = document.getElementById('area-row');
+
+    typeSelect.addEventListener('change', function () {
+        const isLand = this.value === 'land';
+        bedsRow.style.display  = isLand ? 'none' : '';
+        bathsRow.style.display = isLand ? 'none' : '';
+        areaRow.style.display  = isLand ? ''     : 'none';
+    });
+
+    // ── Description counter ───────────────────────────────────────────────
+    const descTextarea = document.getElementById('field-description');
+    const descCount    = document.getElementById('desc-count');
+    descTextarea.addEventListener('input', function () {
+        descCount.textContent = this.value.length;
+    });
+
+    // ── Feature tags ──────────────────────────────────────────────────────
+    document.getElementById('feature-tags').addEventListener('click', function (e) {
+        const btn = e.target.closest('.feature-tag');
+        if (!btn) return;
+        btn.classList.toggle('selected');
+    });
+
+    // ── Media upload ──────────────────────────────────────────────────────
+    const mediaInput      = document.getElementById('media-input');
+    const imagePreviews   = document.getElementById('image-previews');
+    const videoPreviewWrap= document.getElementById('video-preview-wrap');
+
+    // Store separate arrays for files and display
+    let imageFiles = [];   // File objects
+    let videoFile  = null; // Single File object
+
+    mediaInput.addEventListener('change', handleMediaFiles);
+
+    // Drag & drop support
+    const uploadZone = document.getElementById('upload-zone');
+    uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+    uploadZone.addEventListener('dragleave', ()  => uploadZone.classList.remove('drag-over'));
+    uploadZone.addEventListener('drop', e => {
+        e.preventDefault();
+        uploadZone.classList.remove('drag-over');
+        if (e.dataTransfer.files.length) {
+            handleMediaFiles({ target: { files: e.dataTransfer.files } });
+        }
+    });
+
+    function handleMediaFiles(e) {
+        const files = Array.from(e.target.files || []);
+        files.forEach(file => {
+            if (file.type.startsWith('image/')) {
+                if (imageFiles.length >= 59) return;
+                imageFiles.push(file);
+                addImageThumb(file, imageFiles.length - 1);
+            } else if (file.type.startsWith('video/')) {
+                // Replace existing video
+                videoFile = file;
+                renderVideoPreview(file);
+            }
+        });
+        // Reset input so the same file can be re-added after removal
+        mediaInput.value = '';
+    }
+
+    function addImageThumb(file, index) {
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+            const wrap = document.createElement('div');
+            wrap.className = 'preview-thumb';
+            wrap.dataset.index = index;
+            wrap.innerHTML = `<img src="${ev.target.result}" alt="preview">
+                <button type="button" class="preview-remove" title="Remove">✕</button>`;
+            wrap.querySelector('.preview-remove').addEventListener('click', function () {
+                const idx = parseInt(wrap.dataset.index);
+                imageFiles.splice(idx, 1);
+                imagePreviews.querySelectorAll('.preview-thumb').forEach((el, i) => {
+                    el.dataset.index = i;
+                });
+                wrap.remove();
+            });
+            imagePreviews.appendChild(wrap);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function renderVideoPreview(file) {
+        videoPreviewWrap.innerHTML = '';
+        const url   = URL.createObjectURL(file);
+        const wrap  = document.createElement('div');
+        wrap.className = 'preview-video-wrap';
+        wrap.innerHTML = `<video src="${url}" controls></video>
+            <button type="button" class="preview-video-remove">✕ Remove Video</button>`;
+        wrap.querySelector('.preview-video-remove').addEventListener('click', function () {
+            videoFile = null;
+            videoPreviewWrap.innerHTML = '';
+            URL.revokeObjectURL(url);
+        });
+        videoPreviewWrap.appendChild(wrap);
+    }
+
+    // ── Form submit ───────────────────────────────────────────────────────
+    const form       = document.getElementById('post-property-form');
+    const submitBtn  = document.getElementById('submit-btn');
+    const btnSpinner = document.getElementById('btn-spinner');
+    const btnText    = document.getElementById('btn-text');
+    const banner     = document.getElementById('result-banner');
+
+    form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+
+        // Collect selected features
+        const selectedFeatures = Array.from(
+            document.querySelectorAll('.feature-tag.selected')
+        ).map(b => b.dataset.value);
+        document.getElementById('features-hidden').value = JSON.stringify(selectedFeatures);
+
+        // Validate agent selection
+        if (!agentIdInput.value) {
+            showBanner('error', 'Please select an agent first.');
+            return;
+        }
+
+        // Validate required fields
+        const title    = document.getElementById('field-title').value.trim();
+        const price    = document.getElementById('field-price').value.replace(/[^0-9.]/g, '');
+        const category = document.getElementById('field-category').value;
+        const type     = document.getElementById('field-type').value;
+        const location = document.getElementById('field-location').value.trim();
+
+        if (!title)    { showBanner('error', 'Title is required.'); return; }
+        if (!price)    { showBanner('error', 'Price is required.'); return; }
+        if (!category) { showBanner('error', 'Please select a category.'); return; }
+        if (!type)     { showBanner('error', 'Please select a property type.'); return; }
+        if (!location) { showBanner('error', 'Location is required.'); return; }
+
+        // Build FormData manually so we can add files from our arrays
+        const fd = new FormData();
+        fd.append('agentId',     agentIdInput.value);
+        fd.append('title',       title);
+        fd.append('price',       price);
+        fd.append('category',    category);
+        fd.append('type',        type);
+        fd.append('location',    location);
+        fd.append('beds',        document.getElementById('field-beds').value        || '');
+        fd.append('baths',       document.getElementById('field-baths').value       || '');
+        fd.append('area',        document.getElementById('field-area').value        || '');
+        fd.append('description', document.getElementById('field-description').value || '');
+        fd.append('features',    document.getElementById('features-hidden').value   || '[]');
+
+        imageFiles.forEach(f => fd.append('file', f));
+        if (videoFile) fd.append('video', videoFile);
+
+        setLoading(true);
+        hideBanner();
+
+        try {
+            const res  = await fetch('/api/admin/post-property', {
+                method: 'POST',
+                credentials: 'include',
+                body: fd
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                showBanner('success', `✅ Property posted successfully! Post ID: ${data.postId}`);
+                resetForm();
+            } else {
+                showBanner('error', data.message || 'Failed to post property. Please try again.');
+            }
+        } catch (err) {
+            console.error('Post property error:', err);
+            showBanner('error', 'Network error. Please check your connection and try again.');
+        } finally {
+            setLoading(false);
+        }
+    });
+
+    function setLoading(on) {
+        submitBtn.disabled       = on;
+        btnSpinner.style.display = on ? 'block' : 'none';
+        btnText.textContent      = on ? 'Posting…' : 'Post Property';
+    }
+
+    function showBanner(type, msg) {
+        banner.className     = 'result-banner ' + type;
+        banner.textContent   = msg;
+        banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function hideBanner() {
+        banner.className   = 'result-banner';
+        banner.textContent = '';
+    }
+
+    function resetForm() {
+        // Clear agent
+        agentIdInput.value  = '';
+        agentInput.value    = '';
+        agentInput.disabled = false;
+        agentChip.classList.remove('visible');
+
+        // Clear media
+        imageFiles = [];
+        videoFile  = null;
+        imagePreviews.innerHTML    = '';
+        videoPreviewWrap.innerHTML = '';
+
+        // Clear fields
+        document.getElementById('field-title').value       = '';
+        document.getElementById('field-price').value       = '';
+        document.getElementById('field-category').value    = '';
+        document.getElementById('field-type').value        = '';
+        document.getElementById('field-beds').value        = '';
+        document.getElementById('field-baths').value       = '';
+        document.getElementById('field-area').value        = '';
+        document.getElementById('field-location').value    = '';
+        document.getElementById('field-description').value = '';
+        descCount.textContent = '0';
+        areaRow.style.display = 'none';
+        bedsRow.style.display = '';
+        bathsRow.style.display= '';
+
+        // Deselect all feature tags
+        document.querySelectorAll('.feature-tag.selected').forEach(b => b.classList.remove('selected'));
+    }
+    </script>
+</body>
+</html>

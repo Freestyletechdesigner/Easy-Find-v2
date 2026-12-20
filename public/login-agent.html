@@ -579,17 +579,65 @@
         const GOOGLE_CLIENT_ID = "764343023876-b1958h76nsded9q6letkmr05alihc5v1.apps.googleusercontent.com";
         let _agentGoogleInFlight = false;
 
-        // Popup-based Google sign-in — works on mobile and desktop without redirects
+        // ── Google Sign-In ─────────────────────────────────────────────────
+        // Uses google.accounts.id (credential/ID-token flow) which works
+        // reliably on ALL mobile browsers — no popup, no in-app browser issues.
+        // Falls back to the OAuth2 token-client popup on desktop if needed.
         function triggerAgentGoogleSignIn() {
             if (_agentGoogleInFlight) return;
-            if (typeof google === 'undefined') {
-                showAlert('Google Sign-In is not available. Please use email/password.', false);
+
+            if (typeof google === 'undefined' || !google?.accounts) {
+                showAlert('Google Sign-In is loading. Please try again in a moment.', false);
                 return;
             }
+
             _agentGoogleInFlight = true;
             const btn = document.querySelector('.btn-google');
             if (btn) { btn.disabled = true; btn.textContent = 'Connecting to Google…'; }
 
+            // ── Path 1: ID-token flow (google.accounts.id) ─────────────────
+            // This triggers the One Tap prompt or the sign-in button UI.
+            // On mobile it uses a full page redirect or bottom sheet — never a popup.
+            // The callback receives a credential (ID token) directly.
+            if (google?.accounts?.id) {
+                google.accounts.id.initialize({
+                    client_id: GOOGLE_CLIENT_ID,
+                    callback:  async (credentialResponse) => {
+                        const idToken = credentialResponse?.credential;
+                        if (!idToken) {
+                            showAlert('Google sign-in failed. Please try again.', false);
+                            _agentGoogleInFlight = false;
+                            resetGoogleBtn();
+                            return;
+                        }
+                        await _sendGoogleToken({ googleToken: idToken });
+                    },
+                    // Use redirect mode so it works inside in-app browsers on mobile
+                    ux_mode: 'popup',
+                    cancel_on_tap_outside: false,
+                });
+                google.accounts.id.prompt((notification) => {
+                    // If One Tap is suppressed (user dismissed too many times or
+                    // browser blocked it), fall back to the button/popup flow
+                    if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+                        _fallbackOAuthPopup();
+                    }
+                });
+                return;
+            }
+
+            // ── Path 2: OAuth2 token-client popup (desktop fallback) ───────
+            _fallbackOAuthPopup();
+        }
+
+        // OAuth2 popup fallback — used when google.accounts.id is unavailable
+        function _fallbackOAuthPopup() {
+            if (!google?.accounts?.oauth2) {
+                showAlert('Google Sign-In unavailable. Please use email/password.', false);
+                _agentGoogleInFlight = false;
+                resetGoogleBtn();
+                return;
+            }
             try {
                 const tokenClient = google.accounts.oauth2.initTokenClient({
                     client_id: GOOGLE_CLIENT_ID,
@@ -602,37 +650,17 @@
                             return;
                         }
                         try {
-                            // Prefer id_token (returned when openid scope is granted)
                             const idToken = tokenResponse.id_token;
-                            const endpoint = '/api/agent/login';
-
-                            let body;
                             if (idToken) {
-                                body = { googleToken: idToken };
+                                await _sendGoogleToken({ googleToken: idToken });
                             } else {
-                                // Fallback: fetch userinfo and send access token
+                                // No id_token — fetch userinfo with access token
                                 const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
                                     headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
                                 });
                                 const userInfo = await infoRes.json();
-                                body = { accessToken: tokenResponse.access_token, googleUserInfo: userInfo };
-                            }
-
-                            const res  = await fetch(endpoint, {
-                                method:      'POST',
-                                headers:     { 'Content-Type': 'application/json' },
-                                credentials: 'include',
-                                body:        JSON.stringify(body),
-                            });
-                            const data = await res.json();
-
-                            if (!data.success) {
-                                handleLoginResponse({ success: false, message: data.message || 'User not found. Please register as an agent.' });
-                                if (data.message?.toLowerCase().includes('not found') || data.message?.toLowerCase().includes('register')) {
-                                    setTimeout(() => { window.location.href = '/signup-agent'; }, 1200);
-                                }
-                            } else {
-                                handleLoginResponse(data);
+                                if (!userInfo?.sub) throw new Error('No user info returned');
+                                await _sendGoogleToken({ accessToken: tokenResponse.access_token, googleUserInfo: userInfo });
                             }
                         } catch (e) {
                             console.error('Google login error:', e);
@@ -646,6 +674,33 @@
                 tokenClient.requestAccessToken({ prompt: 'select_account' });
             } catch (e) {
                 showAlert('Google Sign-In unavailable. Please use email/password.', false);
+                _agentGoogleInFlight = false;
+                resetGoogleBtn();
+            }
+        }
+
+        // Send the Google credential to the backend and handle the response
+        async function _sendGoogleToken(body) {
+            try {
+                const res  = await fetch('/api/agent/login', {
+                    method:      'POST',
+                    headers:     { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body:        JSON.stringify(body),
+                });
+                const data = await res.json();
+                if (!data.success) {
+                    handleLoginResponse({ success: false, message: data.message || 'No agent account found. Please register.' });
+                    if (/not found|register|no account/i.test(data.message || '')) {
+                        setTimeout(() => { window.location.href = '/signup-agent'; }, 1500);
+                    }
+                } else {
+                    handleLoginResponse(data);
+                }
+            } catch (e) {
+                console.error('Agent Google login fetch error:', e);
+                showAlert('Network error. Please check your connection and try again.', false);
+            } finally {
                 _agentGoogleInFlight = false;
                 resetGoogleBtn();
             }

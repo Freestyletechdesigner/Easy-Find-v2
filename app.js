@@ -1068,6 +1068,251 @@ app.get('/api/fred/pending', (req, res) => {
     res.json({ found: true, reply: entry.reply });
 });
 
+
+// ── Admin: search agents by name or email ─────────────────────────────────
+app.get('/api/admin/agents/search', requireAdmin, async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q) return res.json({ agents: [] });
+    try {
+        const AgentUser = require('./model/AgentUser.js');
+        const regex     = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const agents    = await AgentUser.find({
+            $or: [{ name: regex }, { email: regex }]
+        }).select('_id name email profilePicture').limit(8).lean();
+        res.json({
+            agents: agents.map(a => ({
+                id:             a._id.toString(),
+                name:           a.name  || '',
+                email:          a.email || '',
+                profilePicture: a.profilePicture || null,
+            }))
+        });
+    } catch (err) {
+        console.error('[Admin agent search]', err.message);
+        res.status(500).json({ agents: [] });
+    }
+});
+
+// ── Admin: post property on behalf of an agent ────────────────────────────
+(function _registerAdminPostProperty() {
+    const multerLib = require('multer');
+    const sharp     = require('sharp');
+    const fss       = require('fs');
+    const pathM     = require('path');
+
+    const UPLOAD_DIR = pathM.join(__dirname, 'agent-loged', 'upload-property');
+    if (!fss.existsSync(UPLOAD_DIR)) fss.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+    const adminUpload = multerLib({
+        storage: multerLib.diskStorage({
+            destination: (req, file, cb) => {
+                fss.mkdir(UPLOAD_DIR, { recursive: true }, err => { if (err) return cb(err); cb(null, UPLOAD_DIR); });
+            },
+            filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname),
+        }),
+        fileFilter: (req, file, cb) => {
+            const ext  = pathM.extname(file.originalname).toLowerCase();
+            const imgs = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
+            const vids = ['.mp4', '.mov', '.webm', '.avi'];
+            if (file.fieldname === 'video') return vids.includes(ext) ? cb(null, true) : cb(new Error('Invalid video format'));
+            return imgs.includes(ext) ? cb(null, true) : cb(new Error('Invalid image format'));
+        },
+        limits: { fileSize: 400 * 1024 * 1024, files: 60 },
+    });
+
+    // Process images → WebP + watermark (mirrors agent-upload.js)
+    async function _adminProcessImages(files, agentId, agentName) {
+        const saved = [];
+        for (const file of files) {
+            if (!file?.path) continue;
+            const fileName  = `${agentId}_${Date.now()}_${Math.floor(Math.random() * 1000)}.webp`;
+            const finalPath = pathM.join(UPLOAD_DIR, fileName);
+            try {
+                const meta    = await sharp(file.path).metadata();
+                const origW   = meta.width  || 1200;
+                const origH   = meta.height || 800;
+                const imgW    = origW > 1200 ? 1200 : origW;
+                const imgH    = Math.round((imgW / origW) * origH);
+                const safe    = (agentName || 'Easy Find').replace(/[<>&"]/g, '');
+                const fSize   = Math.max(16, Math.round(imgW * 0.024));
+                const pad     = Math.round(fSize * 0.8);
+                const lineH   = Math.round(fSize * 1.4);
+                const boxH    = lineH * 2 + pad * 2;
+                const boxW    = Math.round(imgW * 0.45);
+                const boxX    = (imgW - boxW) / 2;
+                const boxY    = (imgH - boxH) / 2;
+                const svg     = Buffer.from(
+                    `<svg width="${imgW}" height="${imgH}" xmlns="http://www.w3.org/2000/svg">` +
+                    `<rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" rx="8" fill="rgba(0,0,0,0.45)"/>` +
+                    `<text x="${imgW/2}" y="${boxY+pad+fSize}" text-anchor="middle" font-family="Arial" font-size="${fSize}" font-weight="bold" fill="white" opacity="0.95">@${safe}</text>` +
+                    `<text x="${imgW/2}" y="${boxY+pad+fSize+lineH}" text-anchor="middle" font-family="Arial" font-size="${Math.round(fSize*0.85)}" fill="#66eae3" opacity="0.9">easyfind.com.ng</text>` +
+                    `</svg>`
+                );
+                await sharp(file.path)
+                    .resize({ width: 1200, withoutEnlargement: true })
+                    .composite([{ input: svg, blend: 'over' }])
+                    .webp({ quality: 82, effort: 6 })
+                    .toFile(finalPath);
+                saved.push(fileName);
+            } catch (e) {
+                console.error('[Admin post-property] sharp error:', e.message);
+            }
+        }
+        return saved;
+    }
+
+    // Compress video (mirrors agent-upload.js)
+    let _ffmpeg = null;
+    try {
+        _ffmpeg = require('fluent-ffmpeg');
+        _ffmpeg.setFfmpegPath(require('@ffmpeg-installer/ffmpeg').path);
+    } catch (_) {}
+
+    function _adminCompressVideo(inputPath, outputPath) {
+        return new Promise((resolve, reject) => {
+            if (!_ffmpeg) { fss.renameSync(inputPath, outputPath); return resolve(); }
+            _ffmpeg(inputPath)
+                .videoCodec('libx264').audioCodec('aac').audioBitrate('96k')
+                .videoFilters('scale=\'min(1280,iw)\':min(720,ih):force_original_aspect_ratio=decrease')
+                .outputOptions(['-crf 28', '-preset fast', '-movflags +faststart', '-pix_fmt yuv420p'])
+                .output(outputPath)
+                .on('end', () => { try { fss.unlinkSync(inputPath); } catch (_) {} resolve(); })
+                .on('error', err => {
+                    try { fss.renameSync(inputPath, outputPath); resolve(); } catch (e) { reject(e); }
+                })
+                .run();
+        });
+    }
+
+    // Push to Fred ChromaDB (non-blocking)
+    async function _adminFredIndex(post, agentUser) {
+        try {
+            const fredUrl = (process.env.FRED_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+            await fetch(`${fredUrl}/internal/index-property`, {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id:          post._id.toString(),
+                    title:       post.title       || '',
+                    type:        post.type        || '',
+                    category:    post.category    || '',
+                    price:       Number(post.price) || 0,
+                    price_raw:   post.price ? `₦${Number(post.price).toLocaleString('en-NG')}` : '',
+                    location:    post.location    || '',
+                    beds:        post.beds  != null ? Number(post.beds)  : null,
+                    baths:       post.baths != null ? Number(post.baths) : null,
+                    description: post.description || '',
+                    features:    Array.isArray(post.features) ? post.features : [],
+                    agentName:   agentUser?.name   || post.agentName   || '',
+                    agentNumber: agentUser?.number || post.agentNumber || '',
+                    platform:    'Easyfind',
+                    postUrl:     post.postUrl || '',
+                }),
+                signal: AbortSignal.timeout(8000),
+            });
+        } catch (e) {
+            console.warn('[Admin/Fred] Index error:', e.message);
+        }
+    }
+
+    app.post(
+        '/api/admin/post-property',
+        requireAdmin,
+        adminUpload.fields([{ name: 'file', maxCount: 59 }, { name: 'video', maxCount: 1 }]),
+        async (req, res) => {
+            const AgentUser = require('./model/AgentUser.js');
+            const AgentPost = require('./model/AgentPost.js');
+
+            const { agentId, title, type, location, area, description } = req.body;
+            const category = req.body.category;
+            const price    = String(req.body.price || '').replace(/[^0-9.]/g, '');
+            const beds     = req.body.beds  || null;
+            const baths    = req.body.baths || null;
+            const isLand   = type === 'land';
+
+            let features = [];
+            try {
+                const raw = req.body.features || '[]';
+                features  = JSON.parse(raw);
+                if (!Array.isArray(features)) features = [String(features)];
+            } catch (_) {
+                features = req.body.features ? [String(req.body.features)] : [];
+            }
+
+            if (!agentId)                                        return res.status(400).json({ success: false, message: 'agentId is required.' });
+            if (!title?.trim())                                  return res.status(400).json({ success: false, message: 'Title is required.' });
+            if (!price || isNaN(Number(price)))                  return res.status(400).json({ success: false, message: 'A valid price is required.' });
+            if (!['sale','rent','shortlet'].includes(category))  return res.status(400).json({ success: false, message: 'Invalid category.' });
+            if (!type)                                           return res.status(400).json({ success: false, message: 'Property type is required.' });
+            if (!location?.trim())                               return res.status(400).json({ success: false, message: 'Location is required.' });
+
+            try {
+                const agentUser = await AgentUser.findById(agentId).select('name number status').lean();
+                if (!agentUser) return res.status(404).json({ success: false, message: 'Agent not found.' });
+
+                const imageFiles = req.files?.file  || [];
+                const videoFiles = req.files?.video || [];
+
+                const imageNames = imageFiles.length
+                    ? await _adminProcessImages(imageFiles, agentId, agentUser.name || '')
+                    : [];
+
+                let videoName = null;
+                if (videoFiles.length > 0) {
+                    const newVideoName = `${agentId}_${Date.now()}_video.mp4`;
+                    const newVideoPath = pathM.join(UPLOAD_DIR, newVideoName);
+                    await _adminCompressVideo(videoFiles[0].path, newVideoPath);
+                    videoName = newVideoName;
+                }
+
+                const newPost = new AgentPost({
+                    agentId:           agentId.toString(),
+                    title:             title.trim(),
+                    type,
+                    category,
+                    price:             Number(price),
+                    location:          location.trim(),
+                    beds:              isLand ? null : (beds  ? Number(beds)  : null),
+                    baths:             isLand ? null : (baths ? Number(baths) : null),
+                    area:              area || null,
+                    description:       description || '',
+                    features,
+                    imageNames,
+                    videoName,
+                    date:              Date.now(),
+                    view:              0,
+                    latitude:          null,
+                    longitude:         null,
+                    agentNumber:       agentUser.number || 'N/A',
+                    agentName:         agentUser.name   || '',
+                    agentType:         'agent',
+                    contactPreference: 'any',
+                    platform:          'Easyfind',
+                    postUrl:           null,
+                });
+                await newPost.save();
+
+                const appBase   = (process.env.APP_URL || 'https://easyfind.com.ng').split(',')[0].trim();
+                newPost.postUrl = `${appBase}/property?id=${newPost._id}`;
+                await newPost.save();
+
+                res.json({ success: true, postId: newPost._id.toString(), message: 'Property posted successfully.' });
+
+                setImmediate(() => _adminFredIndex(newPost, agentUser));
+
+            } catch (err) {
+                console.error('[Admin post-property]', err);
+                res.status(500).json({ success: false, message: 'Server error while posting property.' });
+            }
+        }
+    );
+})();
+
+// ── Admin: serve post-property page ──────────────────────────────────────
+app.get('/admin/post-property', requireAdmin, (req, res) => {
+    res.sendFile(path.join(__dirname, 'admin', 'post-property.html'));
+});
+
 app.use((err, req, res, next) => {
     console.error('Unhandled error:', err);
     res.status(500).json({ success: false, message: 'Internal server error' });
