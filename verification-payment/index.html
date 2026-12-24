@@ -3,424 +3,212 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Agent Verification Payment - Easy Find</title>
+    <title>Agent Verification - Easy Find</title>
     <link rel="icon" type="image/x-icon" href="/logo/logo.JPEG">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: radial-gradient(circle at 10% 20%, rgba(4, 84, 69, 1) 0%, rgba(2, 43, 35, 1) 90%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 40px 12px;
-        }
-
-        .checkout-container {
-            background: white;
-            border-radius: 24px;
-            box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
-            overflow: hidden;
-            max-width: 900px;
-            width: 100%;
-            display: grid;
-            grid-template-columns: 55% 45%;
-            min-height: 550px;
-            animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        /* LEFT SIDE: VALUE PROPOSITION */
-        .value-panel {
-            padding: 50px 45px;
-            background: #ffffff;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-
-        .value-panel h2 {
-            font-size: 28px;
-            color: #111827;
-            font-weight: 700;
-            margin-bottom: 12px;
-            letter-spacing: -0.5px;
-        }
-
-        .value-panel p {
-            color: #4b5563;
-            font-size: 15px;
-            line-height: 1.6;
-            margin-bottom: 30px;
-        }
-
-        .reason-list {
-            list-style: none;
-        }
-
-        .reason-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 16px;
-            margin-bottom: 24px;
-        }
-
-        .reason-icon {
-            background: rgba(39, 165, 148, 0.1);
-            color: #27a594;
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            font-size: 16px;
-        }
-
-        .reason-text h4 {
-            font-size: 15px;
-            color: #111827;
-            font-weight: 600;
-            margin-bottom: 4px;
-        }
-
-        .reason-text p {
-            font-size: 13.5px;
-            color: #6b7280;
-            line-height: 1.4;
-            margin-bottom: 0;
-        }
-
-        /* RIGHT SIDE: PAYMENT SUMMARY */
-        .payment-panel {
-            background: linear-gradient(135deg, #02473b 0%, #012b24 100%);
-            padding: 50px 40px;
-            color: white;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            position: relative;
-            z-index: 1;
-        }
-
-        .payment-panel::before {
-            content: '';
-            position: absolute;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: radial-gradient(circle at bottom left, rgba(102, 234, 234, 0.1), transparent 70%);
-            z-index: -1;
-        }
-
-        .summary-header {
-            text-align: center;
-            margin-bottom: 35px;
-        }
-
-        .summary-header i {
-            font-size: 40px;
-            color: #66eaea;
-            margin-bottom: 15px;
-        }
-
-        .summary-header h3 {
-            font-size: 20px;
-            font-weight: 600;
-            color: #ffffff;
-        }
-
-        .price-card {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 16px;
-            padding: 24px;
-            text-align: center;
-            margin-bottom: 35px;
-        }
-
-        .price-label {
-            font-size: 13px;
-            color: #9fcfc5;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 6px;
-        }
-
-        .price-amount {
-            font-size: 36px;
-            font-weight: 800;
-            color: #ffffff;
-        }
-
-        .price-subtext {
-            font-size: 12px;
-            color: #7ba89f;
-            margin-top: 6px;
-        }
-
-        .btn-pay {
-            width: 100%;
-            padding: 16px;
-            background: #27a594;
-            color: white;
-            border: none;
-            border-radius: 14px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.25s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            box-shadow: 0 4px 14px rgba(39, 165, 148, 0.3);
-        }
-
-        .btn-pay:hover {
-            background: #2cbfa9;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(39, 165, 148, 0.4);
-        }
-
-        .btn-pay:active {
-            transform: translateY(0);
-        }
-
-        .btn-pay:disabled {
-            background: #1b534b;
-            color: #7ba89f;
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: none;
-        }
-
-        .secure-notice {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            margin-top: 24px;
-            font-size: 12px;
-            color: #9fcfc5;
-        }
-
-        .secure-notice i {
-            color: #66eaea;
-        }
-
-        /* RESPONSIVE LAYOUT */
-        @media (max-width: 768px) {
-            .checkout-container {
-                grid-template-columns: 1fr;
-                max-width: 480px;
-            }
-            .value-panel {
-                padding: 40px 30px;
-            }
-            .payment-panel {
-                padding: 40px 30px;
-            }
-        }
-
-/* ── Font Awesome animation fixes for older Safari / iPhone 6s ── */
-
-/* fa-spin */
-#fa-spinner {
-    -webkit-animation: fa-spin 2s infinite linear;
-    animation: fa-spin 2s infinite linear;
-}
-
-@-webkit-keyframes fa-spin {
-    0%   { -webkit-transform: rotate(0deg);   transform: rotate(0deg); }
-    100% { -webkit-transform: rotate(360deg); transform: rotate(360deg); }
-}
-
-@keyframes fa-spin {
-    0%   { -webkit-transform: rotate(0deg);   transform: rotate(0deg); }
-    100% { -webkit-transform: rotate(360deg); transform: rotate(360deg); }
-}
-
-/* fa-bounce */
-.fa-bounce {
-    -webkit-animation: fa-bounce 1s infinite;
-    animation: fa-bounce 1s infinite;
-}
-
-@-webkit-keyframes fa-bounce {
-    0%, 100% { -webkit-transform: translateY(0);    transform: translateY(0); }
-    50%       { -webkit-transform: translateY(-6px); transform: translateY(-6px); }
-}
-
-@keyframes fa-bounce {
-    0%, 100% { -webkit-transform: translateY(0);    transform: translateY(0); }
-    50%       { -webkit-transform: translateY(-6px); transform: translateY(-6px); }
-}
-
-/* fa-pulse (used in loading spinners) */
-.fa-pulse {
-    -webkit-animation: fa-spin 1s infinite steps(8);
-    animation: fa-spin 1s infinite steps(8);
-}
-
-/* Ensure animation runs on all webkit browsers */
-.fa-spin,
-.fa-bounce,
-.fa-pulse {
-    -webkit-animation-play-state: running;
-    animation-play-state: running;
-}
-
-/* ── Manual spin animation — replaces fa-spin for full iOS/Safari support ── */
-@-webkit-keyframes spin-rotate {
-    0%   { -webkit-transform: rotate(0deg)   translateZ(0); transform: rotate(0deg)   translateZ(0); }
-    100% { -webkit-transform: rotate(360deg) translateZ(0); transform: rotate(360deg) translateZ(0); }
-}
-@keyframes spin-rotate {
-    0%   { -webkit-transform: rotate(0deg)   translateZ(0); transform: rotate(0deg)   translateZ(0); }
-    100% { -webkit-transform: rotate(360deg) translateZ(0); transform: rotate(360deg) translateZ(0); }
-}
-
-.spin-icon {
-    display: inline-block;
-    -webkit-animation: spin-rotate 1s linear infinite;
-    animation: spin-rotate 1s linear infinite;
-    -webkit-transform: translateZ(0);
-    transform: translateZ(0);
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-    will-change: transform;
-}
-    </style>
-        <script>
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-    
-          gtag('config', 'G-NK9XVCBPJM');
-        </script>
-    <!-- OneSignal Web Push -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-NK9XVCBPJM"></script>
+    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-NK9XVCBPJM');</script>
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script src="/onesignal-init.js" defer></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,Cantarell,sans-serif;background:radial-gradient(circle at 10% 20%,rgba(4,84,69,1) 0%,rgba(2,43,35,1) 90%);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 12px}
+
+        .checkout-container{background:#fff;border-radius:24px;box-shadow:0 30px 70px rgba(0,0,0,.45);overflow:hidden;max-width:960px;width:100%;animation:fadeIn .6s cubic-bezier(.16,1,.3,1)}
+        @keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+        /* ── Top banner ── */
+        .top-banner{background:linear-gradient(135deg,#02473b,#012b24);padding:36px 44px 28px;text-align:center;color:#fff}
+        .top-banner h2{font-size:26px;font-weight:800;margin-bottom:8px}
+        .top-banner p{font-size:14.5px;color:#9fcfc5;line-height:1.6;max-width:580px;margin:0 auto}
+
+        /* ── Plans grid ── */
+        .plans-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+
+        /* ── Plan card ── */
+        .plan-card{padding:40px 36px;position:relative;cursor:pointer;transition:background .2s;border-top:1px solid #e5e7eb}
+        .plan-card:first-child{border-right:1px solid #e5e7eb}
+        .plan-card:hover{background:#f9fafb}
+        .plan-card.selected{background:#e6f4ea}
+
+        .plan-badge{display:inline-block;background:#0d7068;color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:4px 12px;border-radius:50px;margin-bottom:14px}
+        .plan-badge.savings{background:#b45309}
+
+        .plan-name{font-size:20px;font-weight:800;color:#111827;margin-bottom:4px}
+        .plan-price{font-size:36px;font-weight:800;color:#02473b;line-height:1.1}
+        .plan-price span{font-size:16px;color:#6b7280;font-weight:400}
+        .plan-desc{font-size:13px;color:#6b7280;margin:10px 0 20px}
+
+        .plan-features{list-style:none;display:flex;flex-direction:column;gap:9px;margin-bottom:28px}
+        .plan-features li{display:flex;align-items:center;gap:10px;font-size:13.5px;color:#374151}
+        .plan-features li i{color:#0d7068;font-size:14px;width:16px;text-align:center;flex-shrink:0}
+
+        .btn-select{width:100%;padding:14px;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;transition:all .22s;display:flex;align-items:center;justify-content:center;gap:9px}
+        .btn-select.monthly{background:#0d7068;color:#fff;box-shadow:0 4px 14px rgba(13,112,104,.3)}
+        .btn-select.monthly:hover{background:#055361;transform:translateY(-1px)}
+        .btn-select.yearly{background:#b45309;color:#fff;box-shadow:0 4px 14px rgba(180,83,9,.3)}
+        .btn-select.yearly:hover{background:#92400e;transform:translateY(-1px)}
+        .btn-select:disabled{background:#9ca3af;cursor:not-allowed;transform:none;box-shadow:none}
+
+        /* ── Bottom strip ── */
+        .bottom-strip{background:#f9fafb;border-top:1px solid #e5e7eb;padding:18px 36px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+        .secure-notice{display:flex;align-items:center;gap:8px;font-size:12px;color:#6b7280}
+        .secure-notice i{color:#0d7068}
+        .bottom-strip a{font-size:12px;color:#0d7068;text-decoration:none;font-weight:600}
+        .bottom-strip a:hover{text-decoration:underline}
+
+        /* Spinner animation */
+        @keyframes spin-rotate{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+        .spin-icon{display:inline-block;animation:spin-rotate 1s linear infinite}
+
+        @media(max-width:680px){
+            .plans-grid{grid-template-columns:1fr}
+            .plan-card:first-child{border-right:none;border-bottom:1px solid #e5e7eb}
+            .top-banner{padding:28px 24px 20px}
+            .plan-card{padding:30px 24px}
+            .bottom-strip{flex-direction:column;align-items:flex-start}
+        }
+    </style>
 </head>
 <body>
 
-    <div class="checkout-container">
-        <div class="value-panel">
-            <h2>Verify Your Account</h2>
-            <p>To maintain a high-quality marketplace and protect property seekers on Easy Find, all working agents must go through our identity validation gate.</p>
-            
-            <ul class="reason-list">
-                <li class="reason-item">
-                    <div class="reason-icon"><i class="fas fa-shield-alt"></i></div>
-                    <div class="reason-text">
-                        <h4>Eliminate Scam Listings</h4>
-                        <p>The verification fee directly supports secure integrations like NIN validation and real-time biometric checks, filtering out bad actors.</p>
-                    </div>
-                </li>
-                <li class="reason-item">
-                    <div class="reason-icon"><i class="fas fa-user-check"></i></div>
-                    <div class="reason-text">
-                        <h4>Earn the "Verified Badge"</h4>
-                        <p>Verified agents get a special trust badge next to their listings. Properties with this badge see up to 4x more customer calls.</p>
-                    </div>
-                </li>
-                <li class="reason-item">
-                    <div class="reason-icon"><i class="fas fa-chart-line"></i></div>
-                    <div class="reason-text">
-                        <h4>Premium Priority Search Ranking</h4>
-                        <p>Our search logic prioritizes verified agents first, maximizing your exposure to renters and property buyers in Enugu and with one month boosting profile free.</p>
-                    </div>
-                </li>
-            </ul>
-        </div>
+<div class="checkout-container">
 
-        <div class="payment-panel">
-            <div class="summary-header">
-                <i class="fas fa-credit-card"></i>
-                <h3>Verification Portal Fee</h3>
-            </div>
-
-            <div class="price-card">
-                <div class="price-label">One-Time Fee</div>
-                <div class="price-amount">₦3,000</div>
-                <div class="price-subtext">Covers NIN check & biometric liveness APIs</div>
-            </div>
-
-            <button id="checkout-pay-btn" class="btn-pay">
-                <span>Proceed to Paystack</span>
-                <i class="fas fa-arrow-right"></i>
-            </button>
-
-            <div class="secure-notice">
-                <i class="fas fa-lock"></i>
-                <span>Secured via Paystack Payment Engine</span>
-            </div>
-        </div>
+    <!-- Top banner -->
+    <div class="top-banner">
+        <h2>🛡️ Agent Verification Subscription</h2>
+        <p>Get the <strong>Verified Agent</strong> badge on your profile and all your listings. Choose the plan that suits you best.</p>
     </div>
 
-    <script src="alert-box.js"></script>
+    <!-- Plan cards -->
+    <div class="plans-grid">
 
-    <script>
+        <!-- Monthly -->
+        <div class="plan-card" id="card-monthly">
+            <div class="plan-badge">Monthly</div>
+            <div class="plan-name">Monthly Plan</div>
+            <div class="plan-price">₦1,450 <span>/ month</span></div>
+            <p class="plan-desc">Renew every 30 days. Cancel any time.</p>
+            <ul class="plan-features">
+                <li><i class="fas fa-check-circle"></i> Verified Agent badge</li>
+                <li><i class="fas fa-check-circle"></i> Priority search ranking</li>
+                <li><i class="fas fa-check-circle"></i> 4× more property enquiries</li>
+                <li><i class="fas fa-check-circle"></i> Liveness biometric ID check</li>
+                <li><i class="fas fa-check-circle"></i> Valid for 30 days</li>
+            </ul>
+            <button class="btn-select monthly" id="btn-monthly" onclick="startPayment('monthly')">
+                <i class="fas fa-arrow-right"></i> Get Monthly — ₦1,450
+            </button>
+        </div>
 
-        // ── Auth ──────────────────────────────────────────────
-        async function checkAuth() {
-            try {
-                const response = await fetch('/api/agent/profile', { credentials: 'include' });
-                const data = await response.json();
-                if (!data.agent) {
-                    window.location.href = '/login-agent';
-                }
-            } catch (error) {
-                window.location.href = '/login-agent';
-            }
-        }
-        document.addEventListener('DOMContentLoaded', async () => {await checkAuth()});
+        <!-- Yearly -->
+        <div class="plan-card" id="card-yearly">
+            <div class="plan-badge savings">Best Value — Save 17%</div>
+            <div class="plan-name">Yearly Plan</div>
+            <div class="plan-price">₦14,550 <span>/ year</span></div>
+            <p class="plan-desc">Pay once, stay verified all year. Saves ₦2,850 vs monthly.</p>
+            <ul class="plan-features">
+                <li><i class="fas fa-check-circle"></i> Everything in Monthly</li>
+                <li><i class="fas fa-check-circle"></i> Valid for 365 days</li>
+                <li><i class="fas fa-check-circle"></i> Save ₦2,850 vs monthly</li>
+                <li><i class="fas fa-check-circle"></i> One payment, full year</li>
+                <li><i class="fas fa-star"></i> <strong>Recommended for active agents</strong></li>
+            </ul>
+            <button class="btn-select yearly" id="btn-yearly" onclick="startPayment('yearly')">
+                <i class="fas fa-crown"></i> Get Yearly — ₦14,550
+            </button>
+        </div>
 
-        // ── Pay button: initialize Paystack checkout ──
-        document.getElementById('checkout-pay-btn').addEventListener('click', async function(e) {
-            e.preventDefault();
-        
-            const btn = this;
-            btn.disabled = true;
-            btn.innerHTML = `<i class="fas fa-spinner spin-icon"></i> <span>Connecting...</span>`;
-        
-            try {
-                const response = await fetch('/api/verification/initialize-payment', {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' }
-                });
-        
-                const data = await response.json();
-        
-                if (data.success && data.authorization_url) {
-                    window.location.href = data.authorization_url;
-                } else {
-                    alertBox.error('Checkout Failed', data.message || 'Could not launch checkout. Please try again.');
-                    resetButton(btn);
-                }
-            } catch (error) {
-                console.error('Payment initialization runtime error:', error);
-                alertBox.error('Network Error', 'A server connection error occurred. Please verify your connection and try again.');
-                resetButton(btn);
-            }
+    </div>
+
+    <!-- Bottom strip -->
+    <div class="bottom-strip">
+        <div class="secure-notice">
+            <i class="fas fa-lock"></i>
+            <span>Payments secured by Paystack &mdash; your card details are never stored on our servers</span>
+        </div>
+        <a href="/agent-loged"><i class="fas fa-arrow-left"></i> Back to Dashboard</a>
+    </div>
+
+</div>
+
+<script src="alert-box.js"></script>
+<script>
+'use strict';
+
+// ── Auth guard ────────────────────────────────────────────────────────────────
+(async function checkAuth() {
+    try {
+        const res  = await fetch('/api/agent/profile', { credentials: 'include' });
+        const data = await res.json();
+        if (!data.agent) window.location.href = '/login-agent';
+    } catch (_) {
+        window.location.href = '/login-agent';
+    }
+})();
+
+// ── Payment handler ───────────────────────────────────────────────────────────
+async function startPayment(plan) {
+    const btnId  = plan === 'monthly' ? 'btn-monthly' : 'btn-yearly';
+    const otherB = plan === 'monthly' ? 'btn-yearly'  : 'btn-monthly';
+    const btn    = document.getElementById(btnId);
+    const other  = document.getElementById(otherB);
+
+    btn.disabled   = true;
+    other.disabled = true;
+
+    const labels = {
+        monthly: { loading: 'Connecting…', done: 'Get Monthly — ₦1,450' },
+        yearly:  { loading: 'Connecting…', done: 'Get Yearly — ₦14,550'  },
+    };
+    btn.innerHTML = `<i class="fas fa-spinner spin-icon"></i> ${labels[plan].loading}`;
+
+    try {
+        const res  = await fetch('/api/verification/initialize-payment', {
+            method:      'POST',
+            credentials: 'include',
+            headers:     { 'Content-Type': 'application/json' },
+            body:        JSON.stringify({ plan }),
         });
-        
-        function resetButton(btn) {
-            btn.disabled = false;
-            btn.innerHTML = `<span>Proceed to Paystack</span> <i class="fas fa-arrow-right"></i>`;
+        const data = await res.json();
+
+        if (data.success && data.authorization_url) {
+            window.location.href = data.authorization_url;
+        } else {
+            if (typeof alertBox !== 'undefined') {
+                alertBox.error('Checkout Failed', data.message || 'Could not launch checkout. Please try again.');
+            } else {
+                alert(data.message || 'Could not launch checkout. Please try again.');
+            }
+            resetButtons(plan, labels);
         }
-    </script>
+    } catch (err) {
+        console.error('Payment init error:', err);
+        if (typeof alertBox !== 'undefined') {
+            alertBox.error('Network Error', 'A connection error occurred. Please check your internet and try again.');
+        } else {
+            alert('A connection error occurred. Please try again.');
+        }
+        resetButtons(plan, labels);
+    }
+}
+
+function resetButtons(plan, labels) {
+    const btnId  = plan === 'monthly' ? 'btn-monthly' : 'btn-yearly';
+    const otherB = plan === 'monthly' ? 'btn-yearly'  : 'btn-monthly';
+    const btn    = document.getElementById(btnId);
+    const other  = document.getElementById(otherB);
+
+    btn.disabled   = false;
+    other.disabled = false;
+
+    const icons = { monthly: 'fa-arrow-right', yearly: 'fa-crown' };
+    const dones = {
+        monthly: 'Get Monthly — ₦1,450',
+        yearly:  'Get Yearly — ₦14,550',
+    };
+    btn.innerHTML = `<i class="fas ${icons[plan]}"></i> ${dones[plan]}`;
+}
+</script>
 </body>
 </html>

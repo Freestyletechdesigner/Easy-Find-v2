@@ -76,6 +76,28 @@ const agentSchema = new mongoose.Schema({
         default: false 
     },
 
+    // ── VERIFICATION SUBSCRIPTION ─────────────────────────────────────────
+    // Plan chosen at checkout: 'monthly' | 'yearly' | null
+    verifySubscriptionPlan: {
+        type: String,
+        default: null
+    },
+    // 'active' | 'expired' | 'cancelled' | null
+    verifySubscriptionStatus: {
+        type: String,
+        default: null
+    },
+    // When the current subscription period ends (or null if none)
+    verifySubscriptionExpiry: {
+        type: Date,
+        default: null
+    },
+    // Set to true by admin — grants free permanent verification, no payment required
+    verifyFreeForever: {
+        type: Boolean,
+        default: false
+    },
+
     // The data returned from Dojah/NIMC after Face ID & NIN check
     verificationData: {
         firstName: { type: String },

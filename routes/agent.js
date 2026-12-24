@@ -586,6 +586,21 @@ const agent = (app) => {
             if (stand !== undefined) updateData.stand = stand;
             if (status) updateData.status = status;
 
+            // When admin sets stand to 'Verified Agent', grant free-forever access
+            // so the agent bypasses the subscription payment gate entirely.
+            if (stand === 'Verified Agent') {
+                updateData.verifyFreeForever          = true;
+                updateData.isVerified                 = true;
+                updateData.verifyPayment              = true;
+                updateData.verifySubscriptionStatus   = 'active';
+                updateData.verifySubscriptionPlan     = 'admin_granted';
+                updateData.verifySubscriptionExpiry   = null; // null = no expiry
+            } else if (stand === 'Not verified') {
+                // Revoke free-forever if admin removes verification
+                updateData.verifyFreeForever = false;
+                updateData.isVerified        = false;
+            }
+
             const agent = await AgentUser.findByIdAndUpdate(
                 id,
                 updateData,

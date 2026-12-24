@@ -458,17 +458,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Live formatter for last price field (post form)
-    const postLastPriceInput = document.getElementById('postLastPrice');
-    if (postLastPriceInput) {
-        postLastPriceInput.addEventListener('input', function () {
-            const raw = this.value.replace(/[^0-9]/g, '');
-            this.value = raw ? Number(raw).toLocaleString('en-NG') : '';
-            const len = this.value.length;
-            this.setSelectionRange(len, len);
-        });
-    }
-
     // Configure drag action stylings and callback execution
     function setupDragAndDrop(dropZone, isEdit) {
         if (!dropZone) return;
@@ -774,12 +763,6 @@ window.submitProperty = async function () {
     // Ensure the values are manually assigned to formData just in case names mismatch in HTML
     formData.set('latitude', finalLat);
     formData.set('longitude', finalLng);
-
-    // Strip comma formatting from lastPrice before sending
-    const lastPriceRaw = currentForm.querySelector('[name="lastPrice"]');
-    if (lastPriceRaw && lastPriceRaw.value) {
-        formData.set('lastPrice', lastPriceRaw.value.replace(/[^0-9]/g, ''));
-    }
     
     formData.delete('file'); // Strip empty file input defaults
     selectedImages.forEach(file => formData.append('file', file));
@@ -1463,17 +1446,6 @@ function propertyCard(p) {
         });
     }
 
-    // Live formatter for last price field (edit form)
-    const editLastPriceInput = document.getElementById('editLastPrice');
-    if (editLastPriceInput) {
-        editLastPriceInput.addEventListener('input', function () {
-            const raw = this.value.replace(/[^0-9]/g, '');
-            this.value = raw ? Number(raw).toLocaleString('en-NG') : '';
-            const len = this.value.length;
-            this.setSelectionRange(len, len);
-        });
-    }
-
     function initEditFeatures(existing) {
         const list = Array.isArray(existing)
             ? existing
@@ -1567,19 +1539,11 @@ function propertyCard(p) {
         document.getElementById('editTitle').value       = p.title       || '';
         // Show price formatted with commas for readability (e.g. 1,000,000)
         document.getElementById('editPrice').value       = p.price ? Number(p.price).toLocaleString('en-NG') : '';
-        // Pre-fill last price if set
-        const editLastPriceEl = document.getElementById('editLastPrice');
-        if (editLastPriceEl) editLastPriceEl.value = p.lastPrice ? Number(p.lastPrice).toLocaleString('en-NG') : '';
         document.getElementById('editLocation').value    = p.location    || '';
         document.getElementById('editBeds').value        = p.beds        || '';
         document.getElementById('editBaths').value       = p.baths       || '';
         document.getElementById('editArea').value        = p.area        || '';
         document.getElementById('editDescription').value = p.description || '';
-        // Pre-fill inspection time and negotiation note
-        const editInspEl = document.getElementById('editInspectionTime');
-        if (editInspEl) editInspEl.value = p.inspectionTime || '';
-        const editNegEl = document.getElementById('editNegotiationNote');
-        if (editNegEl) editNegEl.value = p.negotiationNote || '';
         
         // Populate hidden layout map input fields if they exist in your edit form schema
         if (document.getElementById('editLat')) document.getElementById('editLat').value = p.latitude || p.lat || '';
@@ -1684,12 +1648,6 @@ function propertyCard(p) {
         const formData = new FormData(editForm);
         existingImages.forEach(image => formData.append('keepImages', image));
         editImages.forEach(file => formData.append('file', file));
-
-        // Strip comma formatting from lastPrice
-        const editLastPriceEl2 = document.getElementById('editLastPrice');
-        if (editLastPriceEl2 && editLastPriceEl2.value) {
-            formData.set('lastPrice', editLastPriceEl2.value.replace(/[^0-9]/g, ''));
-        }
 
         // Append new video if one was picked; removeVideo flag is already in the form
         if (editSelectedVideo) {

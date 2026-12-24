@@ -515,8 +515,22 @@ app.get('/agent-verification', async (req, res, next) => {
                     return res.redirect('/verification-payment');
                 }
 
+                // Activate subscription based on plan in metadata
+                const plan = txData.metadata?.plan;
+                const VERIFY_PLANS = { monthly: 30, yearly: 365 };
+                const planDays = VERIFY_PLANS[plan];
+
+                const updateFields = { verifyPayment: true };
+                if (planDays) {
+                    const expiry = new Date();
+                    expiry.setDate(expiry.getDate() + planDays);
+                    updateFields.verifySubscriptionPlan   = plan;
+                    updateFields.verifySubscriptionStatus = 'active';
+                    updateFields.verifySubscriptionExpiry = expiry;
+                }
+
                 // Update DB
-                await AgentUser.findByIdAndUpdate(agentId, { verifyPayment: true });
+                await AgentUser.findByIdAndUpdate(agentId, updateFields);
 
                 // Sync session if still alive
                 if (req.session?.agent) {
@@ -524,7 +538,7 @@ app.get('/agent-verification', async (req, res, next) => {
                     req.session.save(() => {});
                 }
 
-                console.log(`[Verification] Payment confirmed for agent ${agentId}`);
+                console.log(`[Verification] Payment confirmed for agent ${agentId} (plan: ${plan || 'legacy'})`);
                 // Redirect to clean URL
                 return res.redirect('/agent-verification');
             }
@@ -542,9 +556,23 @@ app.get('/agent-verification', async (req, res, next) => {
     const agentId = req.session.agent.id || req.session.agent._id;
 
     try {
-        const agent = await AgentUser.findById(agentId).select('verifyPayment').lean();
-        if (agent && agent.verifyPayment) {
-            return res.sendFile(path.join(__dirname, 'agent-verification', 'index.html'));
+        const agent = await AgentUser.findById(agentId)
+            .select('verifyPayment verifyFreeForever verifySubscriptionStatus verifySubscriptionExpiry stand')
+            .lean();
+
+        if (agent) {
+            const now     = new Date();
+            const hasAccess =
+                agent.verifyFreeForever ||
+                agent.stand === 'Verified Agent' ||
+                agent.verifyPayment ||
+                (agent.verifySubscriptionStatus === 'active' &&
+                 agent.verifySubscriptionExpiry &&
+                 agent.verifySubscriptionExpiry > now);
+
+            if (hasAccess) {
+                return res.sendFile(path.join(__dirname, 'agent-verification', 'index.html'));
+            }
         }
         return res.redirect('/verification-payment');
     } catch (err) {
@@ -816,7 +844,6 @@ app.post('/api/fred/chat', async (req, res) => {
     }
 });
 
-// ── Fred session management endpoints ─────────────────────────────────────
 app.post('/api/fred/session/clear', async (req, res) => {
     const { session_id } = req.body;
     if (!session_id || typeof session_id !== 'string') {
@@ -1067,7 +1094,6 @@ app.get('/api/fred/pending', (req, res) => {
     _pendingReplies.delete(sid); // consume it
     res.json({ found: true, reply: entry.reply });
 });
-
 
 // ── Admin: search agents by name or email ─────────────────────────────────
 app.get('/api/admin/agents/search', requireAdmin, async (req, res) => {
@@ -1322,4 +1348,4 @@ app.use((req, res) => {
     res.status(404).sendFile(path.join(__dirname, '404.html'));
 });
 
-server.listen( 9001, '0.0.0.0', () => console.log(process.env.APP_URL || 'http://localhost:9000'))
+server.listen( 9000, '0.0.0.0', () => console.log(process.env.APP_URL || 'http://localhost:9000'))

@@ -1,9 +1,16 @@
 'use strict';
 
 /**
- * Agent Live Face Verification
- * ==============================
- * Face comparison runs CLIENT-SIDE using face-api.js in the browser.
+ * Agent Live Face Verification  — Subscription-gated
+ * =====================================================
+ * Verification requires an active subscription:
+ *   • Monthly  — ₦1,450 / 30 days
+ *   • Yearly   — ₦14,550 / 365 days
+ *
+ * Agents whose `stand` was set to "Verified Agent" directly by an admin
+ * get `verifyFreeForever = true` and skip payment entirely.
+ *
+ * Face comparison runs CLIENT-SIDE using face-api.js.
  * Browser computes descriptors from selfie + profile photo, sends distance.
  * Server validates distance <= threshold → marks Verified Agent.
  */
@@ -13,6 +20,7 @@ const fs      = require('fs').promises;
 const crypto  = require('crypto');
 const sharp   = require('sharp');
 const axios   = require('axios');
+const cron    = require('node-cron');
 
 const AgentUser   = require('../model/AgentUser');
 const Transaction = require('../model/Transaction.js');
@@ -23,7 +31,42 @@ const APP_URL = (process.env.APP_URL || 'https://easyfind.com.ng').split(',')[0]
 
 const MATCH_THRESHOLD = 0.50;
 
+// ── Subscription plan catalogue ─────────────────────────────────────────────
+const VERIFY_PLANS = {
+    monthly: { label: 'Monthly',  price: 1450,  days: 30  },
+    yearly:  { label: 'Yearly',   price: 14550, days: 365 },
+};
+
+// ── Cron: expire subscriptions daily at midnight ────────────────────────────
+cron.schedule('0 0 * * *', async () => {
+    try {
+        const now = new Date();
+        const result = await AgentUser.updateMany(
+            {
+                verifySubscriptionStatus: 'active',
+                verifySubscriptionExpiry: { $lt: now },
+                verifyFreeForever: { $ne: true },
+            },
+            {
+                $set: {
+                    verifySubscriptionStatus: 'expired',
+                    verifyPayment: false,
+                    isVerified: false,
+                    stand: 'Not verified',
+                }
+            }
+        );
+        if (result.modifiedCount > 0) {
+            console.log(`[VerifySubscription] Expired ${result.modifiedCount} subscription(s)`);
+        }
+    } catch (err) {
+        console.error('[VerifySubscription] Cron expiry error:', err.message);
+    }
+});
+
 function LIVE_FACE_VERIFICATION(app) {
+
+    // ── Middleware ───────────────────────────────────────────────────────────
 
     function requireAgent(req, res, next) {
         if (!req.session?.agent) {
@@ -32,37 +75,115 @@ function LIVE_FACE_VERIFICATION(app) {
         next();
     }
 
-    async function ensurePaidAgent(req, res, next) {
+    /**
+     * Gate: allow if any of the three conditions hold:
+     *  1. verifyFreeForever (admin-granted)
+     *  2. verifyPayment (legacy one-time, kept for backward compatibility)
+     *  3. Active subscription that hasn't expired
+     */
+    async function ensureVerificationAccess(req, res, next) {
         const agentId = req.session.agent.id || req.session.agent._id;
         try {
-            const agent = await AgentUser.findById(agentId).select('verifyPayment').lean();
-            if (!agent?.verifyPayment) {
-                return res.status(200).json({ success: false, redirectToPayment: true, url: '/verification-payment' });
+            const agent = await AgentUser.findById(agentId)
+                .select('verifyFreeForever verifyPayment verifySubscriptionStatus verifySubscriptionExpiry stand')
+                .lean();
+
+            if (!agent) {
+                return res.status(404).json({ success: false, message: 'Agent not found' });
             }
-            next();
+
+            // Admin-blessed — free forever
+            if (agent.verifyFreeForever || agent.stand === 'Verified Agent') {
+                return next();
+            }
+
+            // Legacy one-time payment
+            if (agent.verifyPayment) {
+                return next();
+            }
+
+            // Active subscription
+            const now = new Date();
+            if (
+                agent.verifySubscriptionStatus === 'active' &&
+                agent.verifySubscriptionExpiry &&
+                agent.verifySubscriptionExpiry > now
+            ) {
+                return next();
+            }
+
+            // No valid access — send to plan chooser
+            return res.status(200).json({
+                success: false,
+                redirectToPayment: true,
+                url: '/verification-payment',
+            });
         } catch (err) {
-            console.error('[FaceVerify] ensurePaidAgent:', err.message);
+            console.error('[FaceVerify] ensureVerificationAccess:', err.message);
             return res.status(500).json({ success: false, message: 'Internal error' });
         }
     }
 
-    // ── Paystack: init payment ────────────────────────────────────────────────
+    // ── GET /api/verification/plans ──────────────────────────────────────────
+    app.get('/api/verification/plans', (req, res) => {
+        res.json({
+            success: true,
+            plans: {
+                monthly: { label: 'Monthly', price: 1450,  priceFormatted: '₦1,450',  days: 30  },
+                yearly:  { label: 'Yearly',  price: 14550, priceFormatted: '₦14,550', days: 365, saving: '17% off' },
+            }
+        });
+    });
+
+    // ── POST /api/verification/initialize-payment ────────────────────────────
+    // Body: { plan: 'monthly' | 'yearly' }
     app.post('/api/verification/initialize-payment', requireAgent, async (req, res) => {
         try {
             const agentId = req.session.agent.id || req.session.agent._id;
-            const agent   = await AgentUser.findById(agentId);
-            if (!agent)              return res.status(404).json({ success: false, message: 'Agent not found' });
-            if (agent.verifyPayment) return res.json({ success: false, message: 'Already paid for verification' });
+            const plan    = req.body.plan;
+
+            if (!VERIFY_PLANS[plan]) {
+                return res.status(400).json({ success: false, message: 'Invalid plan. Choose monthly or yearly.' });
+            }
+
+            const agent = await AgentUser.findById(agentId);
+            if (!agent) return res.status(404).json({ success: false, message: 'Agent not found' });
+
+            // Admin-free agents don't need to pay
+            if (agent.verifyFreeForever || agent.stand === 'Verified Agent') {
+                return res.json({ success: false, message: 'Your verification is free — no payment needed.' });
+            }
+
+            const pkg = VERIFY_PLANS[plan];
 
             const response = await axios.post(
                 'https://api.paystack.co/transaction/initialize',
-                { email: agent.email, amount: 3000 * 100, callback_url: `${APP_URL}/agent-verification`,
-                  metadata: { agentId: agentId.toString(), purpose: 'verification_payment' } },
-                { headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`, 'Content-Type': 'application/json' } }
+                {
+                    email:        agent.email,
+                    amount:       pkg.price * 100, // kobo
+                    callback_url: `${APP_URL}/agent-verification`,
+                    metadata: {
+                        agentId:  agentId.toString(),
+                        purpose:  'verification_subscription',
+                        plan,
+                    },
+                },
+                {
+                    headers: {
+                        Authorization:  `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+                        'Content-Type': 'application/json',
+                    },
+                }
             );
+
             if (response.data?.status) {
-                return res.json({ success: true, authorization_url: response.data.data.authorization_url, reference: response.data.data.reference });
+                return res.json({
+                    success:           true,
+                    authorization_url: response.data.data.authorization_url,
+                    reference:         response.data.data.reference,
+                });
             }
+
             res.status(400).json({ success: false, message: 'Transaction initialization failed' });
         } catch (err) {
             console.error('[Paystack] init error:', err.response?.data || err.message);
@@ -70,18 +191,37 @@ function LIVE_FACE_VERIFICATION(app) {
         }
     });
 
-    // ── Paystack: webhook ─────────────────────────────────────────────────────
+    // ── POST /api/verification/webhook ───────────────────────────────────────
     app.post('/api/verification/webhook', async (req, res) => {
         try {
             if (!req.rawBody) return res.status(400).send('Missing raw body');
-            const hash = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY).update(req.rawBody).digest('hex');
+            const hash = crypto
+                .createHmac('sha512', process.env.PAYSTACK_SECRET_KEY)
+                .update(req.rawBody)
+                .digest('hex');
             if (hash !== req.headers['x-paystack-signature']) return res.status(401).send('Invalid signature');
+
             const event = req.body;
             if (event.event === 'charge.success') {
-                const { purpose, agentId } = event.data?.metadata || {};
-                if (purpose === 'verification_payment' && agentId) {
-                    await AgentUser.findByIdAndUpdate(agentId.trim(), { verifyPayment: true });
-                    console.log(`[Verification] Webhook: payment confirmed for agent ${agentId}`);
+                const { purpose, agentId, plan } = event.data?.metadata || {};
+
+                if (agentId && (purpose === 'verification_subscription' || purpose === 'verification_payment')) {
+                    const pkg    = VERIFY_PLANS[plan];
+                    const expiry = new Date();
+
+                    if (pkg) {
+                        expiry.setDate(expiry.getDate() + pkg.days);
+                        await AgentUser.findByIdAndUpdate(agentId.trim(), {
+                            verifyPayment:             true,
+                            verifySubscriptionPlan:    plan,
+                            verifySubscriptionStatus:  'active',
+                            verifySubscriptionExpiry:  expiry,
+                        });
+                    } else {
+                        // Legacy / unknown plan — just set verifyPayment
+                        await AgentUser.findByIdAndUpdate(agentId.trim(), { verifyPayment: true });
+                    }
+                    console.log(`[Verification] Webhook: subscription activated for agent ${agentId} (plan: ${plan || 'legacy'})`);
                 }
             }
             res.sendStatus(200);
@@ -91,16 +231,58 @@ function LIVE_FACE_VERIFICATION(app) {
         }
     });
 
+    // ── GET /api/verification/subscription-status ────────────────────────────
+    app.get('/api/verification/subscription-status', requireAgent, async (req, res) => {
+        try {
+            const agentId = req.session.agent.id || req.session.agent._id;
+            const agent   = await AgentUser.findById(agentId)
+                .select('verifyFreeForever verifyPayment verifySubscriptionPlan verifySubscriptionStatus verifySubscriptionExpiry stand isVerified')
+                .lean();
+
+            if (!agent) return res.status(404).json({ success: false, message: 'Agent not found' });
+
+            const now = new Date();
+            const isFree   = agent.verifyFreeForever || agent.stand === 'Verified Agent';
+            const isActive =
+                isFree ||
+                agent.verifyPayment ||
+                (agent.verifySubscriptionStatus === 'active' && agent.verifySubscriptionExpiry > now);
+
+            res.json({
+                success:    true,
+                isFree,
+                isActive,
+                isVerified: agent.isVerified,
+                plan:       agent.verifySubscriptionPlan || (isFree ? 'admin_granted' : null),
+                status:     isFree ? 'active' : (agent.verifySubscriptionStatus || null),
+                expiry:     isFree ? null : (agent.verifySubscriptionExpiry || null),
+            });
+        } catch (err) {
+            res.status(500).json({ success: false, message: 'Error checking subscription' });
+        }
+    });
+
     // ── GET /api/face/status ──────────────────────────────────────────────────
     app.get('/api/face/status', requireAgent, async (req, res) => {
         try {
             const agentId = req.session.agent.id || req.session.agent._id;
-            const agent   = await AgentUser.findById(agentId).select('isVerified stand').lean();
+            const agent   = await AgentUser.findById(agentId)
+                .select('isVerified stand verifyFreeForever verifySubscriptionStatus verifySubscriptionExpiry')
+                .lean();
+
+            // Admin-granted agents are considered verified without biometric
+            if (agent?.verifyFreeForever || agent?.stand === 'Verified Agent') {
+                req.session.agent.stand      = 'Verified Agent';
+                req.session.agent.isVerified = true;
+                return res.json({ success: true, verified: true, stand: 'Verified Agent' });
+            }
+
             if (agent?.isVerified) {
                 req.session.agent.stand      = 'Verified Agent';
                 req.session.agent.isVerified = true;
                 return res.json({ success: true, verified: true, stand: 'Verified Agent' });
             }
+
             res.json({ success: true, verified: false });
         } catch (err) {
             res.status(500).json({ success: false, message: 'Error checking status' });
@@ -108,7 +290,6 @@ function LIVE_FACE_VERIFICATION(app) {
     });
 
     // ── GET /api/face/profile-photo ───────────────────────────────────────────
-    // Returns profile photo as base64 so browser can do face-api comparison.
     app.get('/api/face/profile-photo', requireAgent, async (req, res) => {
         try {
             const agentId = req.session.agent.id || req.session.agent._id;
@@ -138,8 +319,7 @@ function LIVE_FACE_VERIFICATION(app) {
     });
 
     // ── POST /api/face/verify-live ────────────────────────────────────────────
-    // Receives { selfieBase64, distance, faceDetected } from the browser.
-    app.post('/api/face/verify-live', requireAgent, ensurePaidAgent, async (req, res) => {
+    app.post('/api/face/verify-live', requireAgent, ensureVerificationAccess, async (req, res) => {
         const agentId = req.session.agent.id || req.session.agent._id;
         const { selfieBase64, distance, faceDetected } = req.body;
 
@@ -168,7 +348,7 @@ function LIVE_FACE_VERIFICATION(app) {
             return res.status(500).json({ success: false, message: 'Server error. Please try again.' });
         }
 
-        if (!agent)          return res.status(404).json({ success: false, message: 'Agent not found.' });
+        if (!agent) return res.status(404).json({ success: false, message: 'Agent not found.' });
         if (agent.isVerified) return res.json({ success: true, stand: 'Verified Agent', score: 100, alreadyVerified: true });
 
         const similarity = Math.round(Math.max(0, (1 - dist) * 100));
@@ -182,7 +362,11 @@ async function markVerified(agentId, score, req, res) {
     try {
         const updated = await AgentUser.findByIdAndUpdate(
             agentId,
-            { isVerified: true, stand: 'Verified Agent', verificationData: { livenessScore: score / 100, verifiedAt: new Date() } },
+            {
+                isVerified: true,
+                stand:      'Verified Agent',
+                verificationData: { livenessScore: score / 100, verifiedAt: new Date() },
+            },
             { new: true }
         );
         if (!updated) return res.status(404).json({ success: false, message: 'Agent not found.' });
@@ -194,17 +378,20 @@ async function markVerified(agentId, score, req, res) {
         try {
             await Transaction.create({
                 agentId, agentName: updated.name || '', agentEmail: updated.email || '',
-                type: 'verification', plan: 'live_face_verification', amount: 0,
-                reference: `face_${agentId}_${Date.now()}`, status: 'success',
+                type:      'verification',
+                plan:      updated.verifySubscriptionPlan || 'live_face_verification',
+                amount:    0,
+                reference: `face_${agentId}_${Date.now()}`,
+                status:    'success',
             });
         } catch (e) { console.error('[Transaction] verification record error:', e.message); }
 
         try {
             await sendPushToAgents({
                 agentIds: [agentId.toString()],
-                title:   '🎉 You are now a Verified Agent!',
-                message: 'Your live face verification was successful. Your profile now shows the Verified Agent badge.',
-                url:     `${APP_URL}/agent-loged`,
+                title:    '🎉 You are now a Verified Agent!',
+                message:  'Your live face verification was successful. Your profile now shows the Verified Agent badge.',
+                url:      `${APP_URL}/agent-loged`,
             });
         } catch (_) {}
 

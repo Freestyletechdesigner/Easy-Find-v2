@@ -188,17 +188,14 @@ header {
     
 }
 .hamburger.active .hand:nth-child(1) {
-  transform: rotate(45deg) translate(5px, 5px);
   background: rgb(255, 255, 255);
 }
 
 .hamburger.active .hand:nth-child(2) {
-    transition: opacity 0.3s;
-  opacity: 0;
+  background: rgb(255, 255, 255);
 }
 
 .hamburger.active .hand:nth-child(3) {
-  transform: rotate(-45deg) translate(5px, -5px);
    background: rgb(255, 255, 255);
 }
 
