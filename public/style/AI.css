@@ -470,7 +470,7 @@ html {
 .scroll-button:hover {
   background-color: rgba(128, 126, 126, 0.233);
 }
-.scroll-button>a{
+.scroll-button a{
   text-decoration: none;
   color: var(--header-text);
   font-size: 14px;
