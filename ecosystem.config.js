@@ -16,7 +16,7 @@ module.exports = {
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
-        PORT: 9000,
+        PORT: 9001,
       },
       // Logs
       out_file: '/var/log/easyfind/node-out.log',
