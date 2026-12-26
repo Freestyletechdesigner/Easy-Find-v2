@@ -900,36 +900,63 @@ async function processAndSaveImages(files, agentId, agentName = '') {
 
     // Find related property
     app.get('/api/property/related/:id', async (req, res) => {
-        const id = req.params.id;
-        const page = parseInt(req.query.page) || 1; 
+        const id   = req.params.id;
+        const page = parseInt(req.query.page) || 1;
         const limit = 8;
-        const skip = (page - 1) * limit;
+        const skip  = (page - 1) * limit;
+
         try {
-            const post = await AgentPost.findById(id);
+            const post = await AgentPost.findById(id).lean();
             if (!post) return res.json({ success: false, message: 'Property did not exist' });
 
-            const related = await AgentPost.find({
-                _id: { $ne: post._id },
-                $or: [
-                    { type: post.type },
-                    { location: post.location },
-                    { price: post.price },
-                    { category: post.category },
-                    { beds: post.beds },
-                    { baths: post.baths },
-                    { area: post.area },
-                    { title: post.title }
-                ]
-            }).skip(skip).limit(limit).lean();
+            // Only return posts from active agents
+            const activeAgents = await AgentUser.find({ status: 'active' })
+                .select('_id stand')
+                .lean();
+            const activeIds  = activeAgents.map(a => a._id.toString());
+            const standMap   = {};
+            activeAgents.forEach(a => { standMap[a._id.toString()] = a.stand || ''; });
 
-            const agentIds = [...new Set(related.map(p => p.agentId))];
-            const agents = await AgentUser.find({ _id: { $in: agentIds } }).select('_id stand').lean();
-            const standMap = {};
-            agents.forEach(a => { standMap[a._id.toString()] = a.stand || ''; });
+            // Primary filter: same category + type, same or nearby location, not closed
+            const filter = {
+                _id:      { $ne: post._id },
+                agentId:  { $in: activeIds },
+                isClosed: { $ne: true },
+                category: post.category,
+                type:     post.type,
+            };
+
+            // Try location match (case-insensitive) if available
+            if (post.location && post.location !== 'Enugu') {
+                // Extract first meaningful word from location for a broader match
+                const locWord = post.location.trim().split(/[\s,]+/)[0];
+                filter.location = { $regex: locWord, $options: 'i' };
+            }
+
+            let related = await AgentPost.find(filter)
+                .sort({ boostPost: -1, date: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean();
+
+            // If not enough results, fall back to same category only (drop type + location filter)
+            if (related.length < 4) {
+                const fallbackFilter = {
+                    _id:      { $ne: post._id },
+                    agentId:  { $in: activeIds },
+                    isClosed: { $ne: true },
+                    category: post.category,
+                };
+                related = await AgentPost.find(fallbackFilter)
+                    .sort({ boostPost: -1, date: -1 })
+                    .skip(skip)
+                    .limit(limit)
+                    .lean();
+            }
 
             const posts = related.map(p => ({ ...p, stand: standMap[p.agentId] || '' }));
-
             res.json({ success: true, related: posts });
+
         } catch (error) {
             console.error('Error on related property:', error);
             res.json({ success: false, message: 'Error loading related' });
