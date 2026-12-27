@@ -461,35 +461,7 @@ html {
   box-shadow: 0 6px 14px rgba(13,112,104,.3);
 }
 .brand-name { font-weight: 700; font-size: 14px; color: var(--header-text); letter-spacing: -.5px; }
-.scroll-button {
-  color: var(--header-text);
-  display: flex;
-  align-items: center;
-  border-radius: 10px;
-  margin: 0 12px 12px;
-  transition: background-color .2s;
-  background-color: rgba(128, 126, 126, 0.1);
-}
-.scroll-button:hover {
-  background-color: rgba(128, 126, 126, 0.233);
-}
-.scroll-button a {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 10px 14px;
-  text-decoration: none;
-  color: var(--header-text);
-  font-size: 13.5px;
-  font-weight: 600;
-  border-radius: 10px;
-  transition: color .2s;
-}
-.scroll-button a i {
-  font-size: 13px;
-  opacity: .75;
-}
+
 /* ── AI Robot mascot ─────────────────────────────────────────────────────── */
 .search-agent-container { position: relative; width: 70px; height: 75px; transform: scale(1.1); margin-bottom: 10px; }
 .agent-body   { position: absolute; bottom: 12px; left: 20px; width: 30px; height: 27px; background: var(--accent); border-radius: 12px 12px 9px 9px; box-shadow: 0 5px 12px rgba(141,247,255,.3); }
