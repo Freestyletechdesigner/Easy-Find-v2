@@ -34,7 +34,7 @@ const MATCH_THRESHOLD = 0.50;
 // ── Subscription plan catalogue ─────────────────────────────────────────────
 const VERIFY_PLANS = {
     weekly:  { label: 'Weekly',   price: 1250,  days: 7   },
-    monthly: { label: 'Monthly',  price: 1600,  days: 30  },
+    monthly: { label: 'Monthly',  price: 2000,  days: 30  },
     yearly:  { label: 'Yearly',   price: 15000, days: 365 },
 };
 
@@ -131,8 +131,8 @@ function LIVE_FACE_VERIFICATION(app) {
             success: true,
             plans: {
                 weekly:  { label: 'Weekly',  price: 1250,  priceFormatted: '₦1,250',  days: 7   },
-                monthly: { label: 'Monthly', price: 1600,  priceFormatted: '₦1,600',  days: 30  },
-                yearly:  { label: 'Yearly',  price: 15000, priceFormatted: '₦15,000', days: 365, saving: '22% off' },
+                monthly: { label: 'Monthly', price: 2000,  priceFormatted: '₦2,000',  days: 30  },
+                yearly:  { label: 'Yearly',  price: 15000, priceFormatted: '₦15,000', days: 365, saving: '38% off' },
             }
         });
     });
