@@ -517,7 +517,7 @@ app.get('/agent-verification', async (req, res, next) => {
 
                 // Activate subscription based on plan in metadata
                 const plan = txData.metadata?.plan;
-                const VERIFY_PLANS = { monthly: 30, yearly: 365 };
+                const VERIFY_PLANS = { weekly: 7, monthly: 30, yearly: 365 };
                 const planDays = VERIFY_PLANS[plan];
 
                 const updateFields = { verifyPayment: true };

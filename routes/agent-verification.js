@@ -33,8 +33,9 @@ const MATCH_THRESHOLD = 0.50;
 
 // ── Subscription plan catalogue ─────────────────────────────────────────────
 const VERIFY_PLANS = {
-    monthly: { label: 'Monthly',  price: 1450,  days: 30  },
-    yearly:  { label: 'Yearly',   price: 14550, days: 365 },
+    weekly:  { label: 'Weekly',   price: 1250,  days: 7   },
+    monthly: { label: 'Monthly',  price: 1600,  days: 30  },
+    yearly:  { label: 'Yearly',   price: 15000, days: 365 },
 };
 
 // ── Cron: expire subscriptions daily at midnight ────────────────────────────
@@ -129,8 +130,9 @@ function LIVE_FACE_VERIFICATION(app) {
         res.json({
             success: true,
             plans: {
-                monthly: { label: 'Monthly', price: 1450,  priceFormatted: '₦1,450',  days: 30  },
-                yearly:  { label: 'Yearly',  price: 14550, priceFormatted: '₦14,550', days: 365, saving: '17% off' },
+                weekly:  { label: 'Weekly',  price: 1250,  priceFormatted: '₦1,250',  days: 7   },
+                monthly: { label: 'Monthly', price: 1600,  priceFormatted: '₦1,600',  days: 30  },
+                yearly:  { label: 'Yearly',  price: 15000, priceFormatted: '₦15,000', days: 365, saving: '22% off' },
             }
         });
     });

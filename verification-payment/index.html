@@ -347,6 +347,16 @@
             <p>Select a subscription to unlock Verified Agent status</p>
         </div>
 
+        <!-- Weekly -->
+        <div class="plan-card" id="card-weekly" onclick="selectPlan('weekly', this)">
+            <div class="plan-icon"><i class="fas fa-bolt"></i></div>
+            <div class="plan-info">
+                <b>Weekly Plan</b>
+                <span>7 days • Great for a quick start</span>
+            </div>
+            <div class="plan-price">₦1,250 <small>/ week</small></div>
+        </div>
+
         <!-- Monthly -->
         <div class="plan-card selected" id="card-monthly" onclick="selectPlan('monthly', this)">
             <div class="plan-icon"><i class="fas fa-calendar"></i></div>
@@ -354,17 +364,17 @@
                 <b>Monthly Plan <span class="badge-pill badge-popular">Popular</span></b>
                 <span>30 days • Renew any time • Cancel any time</span>
             </div>
-            <div class="plan-price">₦1,450 <small>/ month</small></div>
+            <div class="plan-price">₦1,600 <small>/ month</small></div>
         </div>
 
         <!-- Yearly -->
         <div class="plan-card" id="card-yearly" onclick="selectPlan('yearly', this)">
             <div class="plan-icon"><i class="fas fa-crown"></i></div>
             <div class="plan-info">
-                <b>Yearly Plan <span class="badge-pill badge-save">Save 17%</span></b>
-                <span>365 days • One payment • Saves ₦2,850 vs monthly</span>
+                <b>Yearly Plan <span class="badge-pill badge-save">Save 22%</span></b>
+                <span>365 days • One payment • Saves ₦4,200 vs monthly</span>
             </div>
-            <div class="plan-price">₦14,550 <small>/ year</small></div>
+            <div class="plan-price">₦15,000 <small>/ year</small></div>
         </div>
 
         <!-- Summary -->
@@ -373,7 +383,7 @@
                 <div class="s-label">Selected plan</div>
                 <div class="s-plan" id="summaryPlan">Monthly Plan</div>
             </div>
-            <div class="s-price" id="summaryPrice">₦1,450</div>
+            <div class="s-price" id="summaryPrice">₦1,600</div>
         </div>
 
         <button class="btn btn-primary" id="btnPay" onclick="startPayment()">
@@ -400,8 +410,9 @@
 let selectedPlan = 'monthly';
 
 const planData = {
-    monthly: { label: 'Monthly Plan', price: '₦1,450' },
-    yearly:  { label: 'Yearly Plan',  price: '₦14,550' },
+    weekly:  { label: 'Weekly Plan',  price: '₦1,250' },
+    monthly: { label: 'Monthly Plan', price: '₦1,600' },
+    yearly:  { label: 'Yearly Plan',  price: '₦15,000' },
 };
 
 // ── Auth guard ────────────────────────────────────────────────────────────
