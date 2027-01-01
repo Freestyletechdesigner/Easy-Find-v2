@@ -41,15 +41,124 @@ app.set('broadcastProperty', (property) => {
     });
 });
 
+// ── Live presence tracking ─────────────────────────────────────────────────
+// Tracks every open WS connection so admin can see online users/agents live.
+const _liveClients = new Map(); // wsId → { ws, type, name, page, connectedAt, isAgent }
+let _wsIdCounter = 0;
+
+function _broadcastToAdmins(payload) {
+    const msg = JSON.stringify(payload);
+    for (const [, info] of _liveClients) {
+        if (info.type === 'admin' && info.ws.readyState === WebSocket.OPEN) {
+            info.ws.send(msg);
+        }
+    }
+}
+
+function _broadcastPresenceSnapshot() {
+    const users   = [];
+    const agents  = [];
+    let   fredActive = 0;
+
+    for (const [id, info] of _liveClients) {
+        if (info.type === 'admin') continue;
+        const entry = {
+            id,
+            name:        info.name  || 'Visitor',
+            page:        info.page  || '/',
+            connectedAt: info.connectedAt,
+            isAgent:     !!info.isAgent,
+            usingFred:   !!info.usingFred,
+        };
+        if (info.usingFred) fredActive++;
+        if (info.isAgent) agents.push(entry); else users.push(entry);
+    }
+
+    _broadcastToAdmins({
+        type:       'presence_snapshot',
+        users,
+        agents,
+        fredActive,
+        totalOnline: users.length + agents.length,
+        ts:          Date.now(),
+    });
+}
+
 // ── Fred WebSocket handler ─────────────────────────────────────────────────
 // Each client gets a persistent WS connection. Messages from Fred stream back
 // token by token through the same connection — no HTTP timeout issues.
 wss.on('connection', (ws, req) => {
-    // Only handle Fred chat messages — other WS messages (property broadcasts) are ignored
+    const wsId = ++_wsIdCounter;
+
+    // Parse cookies from the upgrade request to identify the user
+    // We can't access express-session here but we can read identity messages
+    _liveClients.set(wsId, {
+        ws,
+        type:        'visitor',
+        name:        null,
+        page:        null,
+        isAgent:     false,
+        usingFred:   false,
+        connectedAt: new Date().toISOString(),
+    });
+
+    ws.on('close', () => {
+        _liveClients.delete(wsId);
+        _broadcastPresenceSnapshot();
+    });
+
     ws.on('message', async (raw) => {
         let msg;
         try { msg = JSON.parse(raw); } catch (_) { return; }
+
+        // ── Presence identification ──────────────────────────────────────
+        if (msg.type === 'identify') {
+            const info = _liveClients.get(wsId);
+            if (info) {
+                info.type    = msg.isAdmin ? 'admin' : (msg.isAgent ? 'agent' : 'user');
+                info.name    = msg.name    || null;
+                info.page    = msg.page    || '/';
+                info.isAgent = !!msg.isAgent;
+                _liveClients.set(wsId, info);
+                _broadcastPresenceSnapshot();
+
+                // Send the admin a full snapshot immediately on join
+                if (msg.isAdmin) {
+                    ws.send(JSON.stringify({ type: 'identify_ack' }));
+                }
+            }
+            return;
+        }
+
+        // ── Page navigation update ───────────────────────────────────────
+        if (msg.type === 'page_change') {
+            const info = _liveClients.get(wsId);
+            if (info) {
+                info.page = msg.page || info.page;
+                _liveClients.set(wsId, info);
+                _broadcastPresenceSnapshot();
+            }
+            return;
+        }
+
+        // ── Fred chat messages ───────────────────────────────────────────
         if (msg.type !== 'fred_chat') return;
+
+        // Mark this connection as actively using Fred
+        const info = _liveClients.get(wsId);
+        if (info) {
+            info.usingFred = true;
+            _liveClients.set(wsId, info);
+        }
+
+        _broadcastToAdmins({
+            type:    'fred_activity',
+            wsId,
+            name:    info?.name    || 'Visitor',
+            isAgent: !!info?.isAgent,
+            preview: (msg.user_message || '').slice(0, 80),
+            ts:      Date.now(),
+        });
 
         const { user_message, session_id, is_agent, chat_history = [] } = msg;
         if (!user_message || typeof user_message !== 'string' || !user_message.trim()) return;
@@ -94,6 +203,10 @@ wss.on('connection', (ws, req) => {
                     if (ws.readyState === WebSocket.OPEN) {
                         ws.send(JSON.stringify({ type: 'fred_done' }));
                     }
+                    // Mark Fred session as finished, update presence snapshot
+                    const doneInfo = _liveClients.get(wsId);
+                    if (doneInfo) { doneInfo.usingFred = false; _liveClients.set(wsId, doneInfo); }
+                    _broadcastPresenceSnapshot();
                     break;
                 }
                 buffer += decoder.decode(value, { stream: true });
@@ -661,42 +774,46 @@ COMMENT(app);
 WHATSAPP(app);
 PARTNERSHIP(app);
 
-// ── Fred usage tracker (in-memory) ────────────────────────────────────────
-// Tracks unique users across web and WhatsApp channels.
-// Data structure: { web: Map<userId|ip, {userId,name,lastSeen,messages}>,
-//                   whatsapp: Map<jid, {jid,lastSeen,messages}> }
-const _fredUsage = {
-    web:      new Map(),   // key: userId (string) or 'anon:ip'
-    whatsapp: new Map(),   // key: WhatsApp JID
-};
+// ── Fred usage tracker (MongoDB-backed) ──────────────────────────────────
+// Persists across restarts. One document per unique user in FredUsage collection.
+const FredUsage = require('./model/FredUsage.js');
 
 function trackFredWebUsage(req) {
     const userId = req.session?.userId;
     const key    = userId ? String(userId) : `anon:${req.ip}`;
-    const entry  = _fredUsage.web.get(key) || {
-        userId:    userId || null,
-        name:      req.session?.name || null,
-        isAnon:    !userId,
-        messages:  0,
-        firstSeen: new Date(),
-        lastSeen:  new Date(),
-    };
-    entry.messages++;
-    entry.lastSeen = new Date();
-    _fredUsage.web.set(key, entry);
+    // fire-and-forget — never block the chat response
+    setImmediate(async () => {
+        try {
+            await FredUsage.findOneAndUpdate(
+                { channel: 'web', key },
+                {
+                    $inc: { messages: 1 },
+                    $set: { lastSeen: new Date(), name: req.session?.name || null },
+                    $setOnInsert: {
+                        userId:    userId || null,
+                        isAnon:    !userId,
+                        firstSeen: new Date(),
+                    },
+                },
+                { upsert: true, new: true }
+            );
+        } catch (e) { console.error('[FredUsage] web track error:', e.message); }
+    });
 }
 
-// Called by whatsapp.js to register a message
-function trackFredWhatsAppUsage(jid) {
-    const entry = _fredUsage.whatsapp.get(jid) || {
-        jid,
-        messages:  0,
-        firstSeen: new Date(),
-        lastSeen:  new Date(),
-    };
-    entry.messages++;
-    entry.lastSeen = new Date();
-    _fredUsage.whatsapp.set(jid, entry);
+// Called by whatsapp.js to register a message — fire-and-forget
+async function trackFredWhatsAppUsage(jid) {
+    try {
+        await FredUsage.findOneAndUpdate(
+            { channel: 'whatsapp', key: jid },
+            {
+                $inc: { messages: 1 },
+                $set: { lastSeen: new Date(), jid },
+                $setOnInsert: { isAnon: false, firstSeen: new Date() },
+            },
+            { upsert: true, new: true }
+        );
+    } catch (e) { console.error('[FredUsage] whatsapp track error:', e.message); }
 }
 global._trackFredWhatsApp = trackFredWhatsAppUsage;
 
@@ -864,50 +981,81 @@ app.post('/api/fred/session/clear', async (req, res) => {
     }
 });
 
-// ── Fred usage stats (for admin monitor) ──────────────────────────────────
-app.get('/api/fred/usage-stats', requireAdmin, (req, res) => {
-    const webUsers       = Array.from(_fredUsage.web.values());
-    const waUsers        = Array.from(_fredUsage.whatsapp.values());
-    const signedIn       = webUsers.filter(u => !u.isAnon);
-    const anonymous      = webUsers.filter(u => u.isAnon);
-    const totalWebMsgs   = webUsers.reduce((s, u) => s + u.messages, 0);
-    const totalWaMsgs    = waUsers.reduce((s, u) => s + u.messages, 0);
+// ── Live presence snapshot (REST fallback for admin) ──────────────────────
+app.get('/api/admin/live-presence', requireAdmin, (req, res) => {
+    const users  = [];
+    const agents = [];
+    let fredActive = 0;
+
+    for (const [id, info] of _liveClients) {
+        if (info.type === 'admin') continue;
+        const entry = {
+            id,
+            name:        info.name  || 'Visitor',
+            page:        info.page  || '/',
+            connectedAt: info.connectedAt,
+            isAgent:     !!info.isAgent,
+            usingFred:   !!info.usingFred,
+        };
+        if (info.usingFred) fredActive++;
+        if (info.isAgent) agents.push(entry); else users.push(entry);
+    }
 
     res.json({
-        web: {
-            uniqueUsers:  webUsers.length,
-            signedIn:     signedIn.length,
-            anonymous:    anonymous.length,
-            totalMessages: totalWebMsgs,
-            recentUsers:  webUsers
-                .sort((a, b) => b.lastSeen - a.lastSeen)
-                .slice(0, 20)
-                .map(u => ({
+        success:     true,
+        users,
+        agents,
+        fredActive,
+        totalOnline: users.length + agents.length,
+    });
+});
+
+// ── Fred usage stats (for admin monitor) ──────────────────────────────────
+app.get('/api/fred/usage-stats', requireAdmin, async (req, res) => {
+    try {
+        const [webUsers, waUsers] = await Promise.all([
+            FredUsage.find({ channel: 'web' }).sort({ lastSeen: -1 }).lean(),
+            FredUsage.find({ channel: 'whatsapp' }).sort({ lastSeen: -1 }).lean(),
+        ]);
+
+        const signedIn     = webUsers.filter(u => !u.isAnon);
+        const anonymous    = webUsers.filter(u =>  u.isAnon);
+        const totalWebMsgs = webUsers.reduce((s, u) => s + u.messages, 0);
+        const totalWaMsgs  = waUsers.reduce((s,  u) => s + u.messages, 0);
+
+        res.json({
+            web: {
+                uniqueUsers:   webUsers.length,
+                signedIn:      signedIn.length,
+                anonymous:     anonymous.length,
+                totalMessages: totalWebMsgs,
+                recentUsers:   webUsers.slice(0, 20).map(u => ({
                     name:      u.name || (u.isAnon ? 'Anonymous' : 'User'),
                     isAnon:    u.isAnon,
                     messages:  u.messages,
                     lastSeen:  u.lastSeen,
                     firstSeen: u.firstSeen,
                 })),
-        },
-        whatsapp: {
-            uniqueUsers:   waUsers.length,
-            totalMessages: totalWaMsgs,
-            recentUsers:   waUsers
-                .sort((a, b) => b.lastSeen - a.lastSeen)
-                .slice(0, 20)
-                .map(u => ({
-                    jid:       u.jid,
+            },
+            whatsapp: {
+                uniqueUsers:   waUsers.length,
+                totalMessages: totalWaMsgs,
+                recentUsers:   waUsers.slice(0, 20).map(u => ({
+                    jid:       u.jid || u.key,
                     messages:  u.messages,
                     lastSeen:  u.lastSeen,
                     firstSeen: u.firstSeen,
                 })),
-        },
-        totals: {
-            uniqueUsers:   webUsers.length + waUsers.length,
-            totalMessages: totalWebMsgs + totalWaMsgs,
-        },
-    });
+            },
+            totals: {
+                uniqueUsers:   webUsers.length + waUsers.length,
+                totalMessages: totalWebMsgs + totalWaMsgs,
+            },
+        });
+    } catch (err) {
+        console.error('[FredUsage] stats error:', err.message);
+        res.status(500).json({ success: false, message: 'Could not load usage stats.' });
+    }
 });
 
 app.get('/api/fred/session/stats', requireAdmin, async (req, res) => {

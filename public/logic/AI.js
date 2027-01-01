@@ -720,7 +720,10 @@ window.onload = () => {
     currentFredSid = _newFredSid();
 
     typeEffect();
-    checkSession();
+    checkSession().then(() => {
+        // After session is resolved, identify this connection to the server
+        _connectPresenceWS();
+    });
 
     // Restore the last active chat session after a page refresh
     const savedSessionId = localStorage.getItem('easyfind_active_session');
@@ -1888,4 +1891,42 @@ function cancelPostFromFred() {
     _pendingPostDraft = null;
     appendMessageUI('bot', 'No problem, the listing has been cancelled. Let me know if you need anything else.');
     saveToLocalStorage('bot', 'Property posting cancelled.');
+}
+
+// ── Live presence WebSocket ────────────────────────────────────────────────
+// Opens a persistent WS to the server so admin can see this visitor live.
+// Sends: identify (on connect), page_change (on navigation).
+// The server broadcasts presence_snapshot to all admin WS connections.
+let _presenceWS = null;
+
+function _connectPresenceWS() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws    = new WebSocket(`${proto}://${location.host}`);
+    _presenceWS = ws;
+
+    ws.addEventListener('open', () => {
+        ws.send(JSON.stringify({
+            type:    'identify',
+            name:    currentUser?.name    || null,
+            isAgent: !!currentUser?.isAgent,
+            isAdmin: false,
+            page:    location.pathname,
+        }));
+    });
+
+    ws.addEventListener('close', () => {
+        // Reconnect after 5 s if the page is still open
+        setTimeout(() => {
+            if (document.visibilityState !== 'hidden') _connectPresenceWS();
+        }, 5000);
+    });
+
+    ws.addEventListener('error', () => ws.close());
+}
+
+// Notify server when the user navigates within the SPA
+function _notifyPageChange(page) {
+    if (_presenceWS && _presenceWS.readyState === WebSocket.OPEN) {
+        _presenceWS.send(JSON.stringify({ type: 'page_change', page }));
+    }
 }

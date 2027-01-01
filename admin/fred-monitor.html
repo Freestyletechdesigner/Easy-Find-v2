@@ -428,6 +428,99 @@
             font-weight: 500;
         }
 
+        /* ── Live presence panel ── */
+        .live-panel {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 1rem;
+        }
+
+        .live-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .live-panel-header h3 { font-size: 0.9375rem; font-weight: 600; }
+
+        .live-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 0 3px rgba(34,197,94,.2);
+            display: inline-block;
+            animation: pulse-dot 1.5s infinite;
+            margin-right: 6px;
+            flex-shrink: 0;
+        }
+
+        .live-chips {
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+
+        .live-chip {
+            flex: 1;
+            min-width: 120px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            text-align: center;
+        }
+
+        .live-chip .lc-value { font-size: 1.5rem; font-weight: 700; line-height: 1; }
+        .live-chip .lc-label { font-size: 0.6875rem; color: var(--text-secondary); margin-top: 0.25rem; }
+        .live-chip.users-chip  .lc-value { color: var(--accent); }
+        .live-chip.agents-chip .lc-value { color: #8b5cf6; }
+        .live-chip.fred-chip   .lc-value { color: var(--success); }
+
+        .live-tables {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        @media (max-width: 900px) { .live-tables { grid-template-columns: 1fr; } }
+
+        .live-row {
+            display: flex;
+            align-items: center;
+            gap: 0.625rem;
+            padding: 0.5rem 0.875rem;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.8125rem;
+        }
+
+        .live-row:last-child { border-bottom: none; }
+
+        .live-avatar {
+            width: 26px; height: 26px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.6875rem; font-weight: 700; color: white; flex-shrink: 0;
+        }
+
+        .live-avatar.user-av  { background: var(--accent); }
+        .live-avatar.agent-av { background: #8b5cf6; }
+
+        .live-row-info { flex: 1; }
+        .live-row-name { font-weight: 600; color: var(--text-primary); }
+        .live-row-page { font-size: 0.6875rem; color: var(--text-secondary); }
+
+        .live-fred-badge {
+            font-size: 0.6rem; font-weight: 700; padding: 0.15rem 0.4rem;
+            border-radius: 10px; background: rgba(34,197,94,.15); color: var(--success);
+        }
+
+        .live-empty {
+            text-align: center; padding: 1.25rem;
+            color: var(--text-secondary); font-size: 0.8125rem;
+        }
+
         /* ── Usage stats panel ── */
         .usage-panel {
             background: var(--bg-primary);
@@ -767,10 +860,56 @@
                 </div>
             </div>
 
+            <!-- Live Presence panel -->
+            <div class="live-panel">
+                <div class="live-panel-header">
+                    <h3><span class="live-dot"></span> Live Right Now</h3>
+                    <span style="font-size:0.75rem;color:var(--text-secondary);" id="liveLastUpdate">Connecting…</span>
+                </div>
+                <div class="live-chips">
+                    <div class="live-chip users-chip">
+                        <div class="lc-value" id="liveUsers">0</div>
+                        <div class="lc-label">Website Visitors</div>
+                    </div>
+                    <div class="live-chip agents-chip">
+                        <div class="lc-value" id="liveAgents">0</div>
+                        <div class="lc-label">Agents Online</div>
+                    </div>
+                    <div class="live-chip fred-chip">
+                        <div class="lc-value" id="liveFred">0</div>
+                        <div class="lc-label">Using Fred Now</div>
+                    </div>
+                    <div class="live-chip">
+                        <div class="lc-value" id="liveTotal" style="color:var(--text-primary);">0</div>
+                        <div class="lc-label">Total Online</div>
+                    </div>
+                </div>
+                <div class="live-tables">
+                    <div class="usage-table-card">
+                        <h4>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                            Online Visitors
+                        </h4>
+                        <div id="liveUsersList" style="max-height:200px;overflow-y:auto;">
+                            <div class="live-empty">No visitors right now</div>
+                        </div>
+                    </div>
+                    <div class="usage-table-card">
+                        <h4>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            Online Agents
+                        </h4>
+                        <div id="liveAgentsList" style="max-height:200px;overflow-y:auto;">
+                            <div class="live-empty">No agents online right now</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Fred Usage Stats panel -->
             <div class="usage-panel">
                 <div class="usage-panel-header">
-                    <h3>Fred Usage — Since Last Restart</h3>
+                    <h3>Fred Usage — All Time</h3>
                     <button class="clear-btn" onclick="loadUsageStats()" style="font-size:0.75rem;">↺ Refresh</button>
                 </div>
                 <div class="usage-chips">
@@ -1352,12 +1491,115 @@
         }
     }
 
+    // ── Live presence WebSocket ───────────────────────────────
+    let _adminWS      = null;
+    let _adminWSRetry = 0;
+
+    function _connectAdminWS() {
+        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+        const ws    = new WebSocket(`${proto}://${location.host}`);
+        _adminWS    = ws;
+
+        ws.addEventListener('open', () => {
+            _adminWSRetry = 0;
+            document.getElementById('liveLastUpdate').textContent = 'Connected';
+            // Identify as admin so server sends us presence_snapshot
+            ws.send(JSON.stringify({ type: 'identify', isAdmin: true, name: 'Admin', page: '/admin/fred-monitor' }));
+        });
+
+        ws.addEventListener('message', (e) => {
+            let msg;
+            try { msg = JSON.parse(e.data); } catch (_) { return; }
+
+            if (msg.type === 'identify_ack') {
+                // Server acknowledged admin — request an immediate snapshot via REST as fallback
+                fetchLivePresence();
+                return;
+            }
+
+            if (msg.type === 'presence_snapshot') {
+                _renderPresence(msg);
+                return;
+            }
+
+            if (msg.type === 'fred_activity') {
+                addLog('router', `Fred used by ${msg.isAgent ? '🏠 Agent' : '👤 User'}: ${msg.name || 'Visitor'}`, msg.preview || '');
+                return;
+            }
+        });
+
+        ws.addEventListener('close', () => {
+            document.getElementById('liveLastUpdate').textContent = 'Reconnecting…';
+            const delay = Math.min(30000, 1000 * Math.pow(2, _adminWSRetry++));
+            setTimeout(_connectAdminWS, delay);
+        });
+
+        ws.addEventListener('error', () => ws.close());
+    }
+
+    function _renderPresence(data) {
+        // Update chips
+        document.getElementById('liveUsers').textContent  = data.users?.length  ?? 0;
+        document.getElementById('liveAgents').textContent = data.agents?.length ?? 0;
+        document.getElementById('liveFred').textContent   = data.fredActive      ?? 0;
+        document.getElementById('liveTotal').textContent  = data.totalOnline     ?? 0;
+        document.getElementById('liveLastUpdate').textContent = 'Updated ' + now();
+
+        // Render users list
+        const uList = document.getElementById('liveUsersList');
+        if (!data.users?.length) {
+            uList.innerHTML = '<div class="live-empty">No visitors right now</div>';
+        } else {
+            uList.innerHTML = data.users.map(u => `
+                <div class="live-row">
+                    <div class="live-avatar user-av">${(u.name||'V')[0].toUpperCase()}</div>
+                    <div class="live-row-info">
+                        <div class="live-row-name">${_esc(u.name||'Visitor')}</div>
+                        <div class="live-row-page">${_esc(u.page||'/')}</div>
+                    </div>
+                    ${u.usingFred ? '<span class="live-fred-badge">Using Fred</span>' : ''}
+                </div>
+            `).join('');
+        }
+
+        // Render agents list
+        const aList = document.getElementById('liveAgentsList');
+        if (!data.agents?.length) {
+            aList.innerHTML = '<div class="live-empty">No agents online right now</div>';
+        } else {
+            aList.innerHTML = data.agents.map(a => `
+                <div class="live-row">
+                    <div class="live-avatar agent-av">${(a.name||'A')[0].toUpperCase()}</div>
+                    <div class="live-row-info">
+                        <div class="live-row-name">${_esc(a.name||'Agent')}</div>
+                        <div class="live-row-page">${_esc(a.page||'/')}</div>
+                    </div>
+                    ${a.usingFred ? '<span class="live-fred-badge">Using Fred</span>' : ''}
+                </div>
+            `).join('');
+        }
+    }
+
+    function _esc(str) {
+        return String(str).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+    }
+
+    // REST fallback — poll once on connect, then WS keeps it live
+    async function fetchLivePresence() {
+        try {
+            const res  = await fetch('/api/admin/live-presence', { credentials: 'include' });
+            const data = await res.json();
+            if (data.success) _renderPresence(data);
+        } catch (_) {}
+    }
+
     // ── Auto-ping on load ─────────────────────────────────────
     document.addEventListener('DOMContentLoaded', () => {
+        _connectAdminWS();
         pingFred();
         loadUsageStats();
-        // Refresh usage stats every 30 seconds
-        setInterval(loadUsageStats, 30000);
+        // Refresh usage stats every 60 seconds (WS handles live presence)
+        setInterval(loadUsageStats, 60000);
         document.getElementById('chatInput').focus();
     });
     </script>

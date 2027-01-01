@@ -105,6 +105,33 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // ── Live presence WS — lets admin see this agent online in fred-monitor ──
+    (function _agentPresenceWS() {
+        let _ws, _retries = 0;
+        function connect() {
+            const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+            _ws = new WebSocket(`${proto}://${location.host}`);
+            _ws.addEventListener('open', () => {
+                _retries = 0;
+                // currentAgentId and name are set by checkAuth above
+                const agentName = document.getElementById('agent-name')?.textContent?.replace('...','').trim() || 'Agent';
+                _ws.send(JSON.stringify({
+                    type:    'identify',
+                    isAdmin: false,
+                    isAgent: true,
+                    name:    agentName,
+                    page:    location.pathname,
+                }));
+            });
+            _ws.addEventListener('close', () => {
+                const delay = Math.min(30000, 1000 * Math.pow(2, _retries++));
+                setTimeout(connect, delay);
+            });
+            _ws.addEventListener('error', () => _ws.close());
+        }
+        connect();
+    })();
+
     // ── Nav ───────────────────────────────────────────────
     const nav2 = document.getElementById('nav2');
     const hamburger = document.getElementById('hamburger');
