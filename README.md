@@ -248,6 +248,10 @@ pm2 save
 pm2 startup   # run the command it prints to auto-start on reboot
 ```
 
+```bash
+pm2 start app.js --name easyfind-v2   # run the command it prints to auto-start on reboot
+```
+
 Check it's running:
 
 ```bash

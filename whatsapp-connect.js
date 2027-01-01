@@ -91,11 +91,25 @@ async function main() {
 
         if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
+
             if (code === DisconnectReason?.loggedOut) {
                 console.log('\n❌  Logged out. Delete whatsapp-session/ and run this script again.');
                 process.exit(1);
+            } else if (code === 405) {
+                console.log('\n❌  Code 405 — another WhatsApp session is already active for this number.');
+                console.log('    This usually means app.js is already running with Baileys.');
+                console.log('\n    Fix:');
+                console.log('      1. Stop the app:   pm2 stop easyfind-v2');
+                console.log('      2. Run this script: node whatsapp-connect.js');
+                console.log('      3. Scan the QR code');
+                console.log('      4. Restart the app: pm2 start easyfind-v2\n');
+                process.exit(1);
+            } else if (code === 408 || code === 503) {
+                // Timeout / server unavailable — safe to retry
+                console.log(`\n⚠️  Connection closed (code ${code}) — retrying in 5s…\n`);
+                setTimeout(main, 5000);
             } else {
-                console.log(`\n⚠️  Connection closed (code ${code}) — retrying…\n`);
+                console.log(`\n⚠️  Connection closed (code ${code}) — retrying in 3s…\n`);
                 setTimeout(main, 3000);
             }
         }
